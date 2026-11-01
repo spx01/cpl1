@@ -1,7 +1,11 @@
+{-# LANGUAGE TypeFamilies #-}
 module Syntax where
 
-import Control.Comonad.Cofree
-import Control.Comonad
+import Control.Comonad.Cofree ( Cofree )
+import Control.Comonad ( Comonad(extract) )
+import Data.List.NonEmpty ( NonEmpty )
+import Data.Kind ( Type )
+import Data.Void ( Void )
 
 data Loc = Loc
   { locFile :: FilePath
@@ -24,9 +28,12 @@ type LId = Located Id
 type Ty  = String
 type LTy = Located Ty
 
-data ArithOp
+data Phase = Parsed | Desugared
 
-data ExprF r
+data ArithOp2 = OpAdd | OpSub | OpMul | OpDiv
+data CmpOp    = OpLt | OpLe
+
+data ExprF p r
   -- constants
   = IntLitF  Integer
   | StrLitF  String
@@ -38,41 +45,86 @@ data ExprF r
   -- assignment
   | AssignF LId r
 
-  -- TODO: dispatch
-  -- TODO: conditionals
-  -- TODO: loops
+  -- dispatch
+  | DispatchF r (Maybe LTy)          LId [r]
+  | SelfDispatchF !(XSelfDispatch p) LId [r]
+
+  -- conditionals
+  | IfF r r r
+
+  -- loops
+  | WhileF r r
 
   -- blocks
-  | BlockF [r]
+  | BlockF (NonEmpty r)
 
-  -- TODO: let
-  -- TODO: case
-  -- TODO: new
-  -- TODO: isvoid
-  -- TODO: arithmetic (unary, binary)
-  -- TODO: comparison
+  -- let
+  | LetManyF !(XLetMany p)       (NonEmpty (Bind r)) r
+  | Let1F    !(Inv (XLetMany p)) (Bind r) r
+
+  -- case
+  | CaseF (NonEmpty (Branch r))
+
+  -- new
+  | NewF LTy
+
+  -- unary
+  | IsVoidF r
+  | NotF    r
+  | NegF    r
+
+  -- binary
+  | Arith2F ArithOp2 r r
+  | CmpF    CmpOp    r r
+  | EqF              r r
   deriving (Functor, Foldable, Traversable)
 
-data Class a = Cl
+type XSelfDispatch :: Phase -> Type
+type family XSelfDispatch p where
+  XSelfDispatch 'Parsed    = ()
+  XSelfDispatch 'Desugared = Void
+
+type XLetMany :: Phase -> Type
+type family XLetMany p where
+  XLetMany 'Parsed    = ()
+  XLetMany 'Desugared = Void
+
+type family Inv a where
+  Inv ()   = Void
+  Inv Void = ()
+
+data Bind r = Bind
+  { biName :: LId
+  , biTy   :: LTy
+  , biInit :: Maybe r
+  } deriving (Functor, Foldable, Traversable)
+
+data Branch r = Branch
+  { brName :: LId
+  , brTy   :: LTy
+  , brBody :: r
+  } deriving (Functor, Foldable, Traversable)
+
+data Class p a = Cl
   { clName     :: LTy
   , clParent   :: Maybe LTy
-  , clFeatures :: [Feature a]
+  , clFeatures :: [Feature p a]
   } deriving (Functor, Foldable, Traversable)
 
-data Attr a = Attr
+data Attr p a = Attr
   { aName :: LId
   , aTy   :: LTy
-  , aInit :: Maybe (Expr a)
+  , aInit :: Maybe (Expr p a)
   } deriving (Functor, Foldable, Traversable)
 
-data Method a = Method
+data Method p a = Method
   { meName   :: LId
   , meParams :: [Param]
   , meRet    :: LTy
-  , meBody   :: Expr a
+  , meBody   :: Expr p a
   } deriving (Functor, Foldable, Traversable)
 
-data Feature a = FAttr (Attr a) | FMethod (Method a)
+data Feature p a = FAttr (Attr p a) | FMethod (Method p a)
   deriving (Functor, Foldable, Traversable)
 
 data Param = Param
@@ -80,28 +132,28 @@ data Param = Param
   , paTy   :: LTy
   }
 
-type Expr a = Cofree ExprF (Loc, a)
+type Expr p a = Cofree (ExprF p) (Loc, a)
 
-newtype Prog a = Prog
-  { prDefs :: [Class a]
+newtype Prog p a = Prog
+  { prDefs :: [Class p a]
   } deriving (Functor, Foldable, Traversable)
 
 class HasLoc a where
   getLoc :: a -> Loc
 
-instance HasLoc (Expr a) where
+instance HasLoc (Expr p a) where
   getLoc = fst . extract
 
-instance HasLoc (Class a) where
+instance HasLoc (Class p a) where
   getLoc = locOf . clName
 
-instance HasLoc (Attr a) where
+instance HasLoc (Attr p a) where
   getLoc = locOf . aName
 
-instance HasLoc (Method a) where
+instance HasLoc (Method p a) where
   getLoc = locOf . meName
 
-instance HasLoc (Feature a) where
+instance HasLoc (Feature p a) where
   getLoc (FAttr a)   = getLoc a
   getLoc (FMethod m) = getLoc m
 
