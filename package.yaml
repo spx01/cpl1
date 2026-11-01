@@ -15,6 +15,7 @@ dependencies:
 - recursion-schemes
 - free
 - comonad
+- array
 
 ghc-options:
 - -Wall
@@ -36,3 +37,4 @@ executables:
     main:                Main.hs
     source-dirs:
     - src
+    - gen/hs

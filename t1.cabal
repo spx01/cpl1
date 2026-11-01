@@ -22,15 +22,19 @@ source-repository head
 executable t1
   main-is: Main.hs
   other-modules:
+      Scratch.Lexer
       Syntax
+      Lexer
       Paths_t1
   autogen-modules:
       Paths_t1
   hs-source-dirs:
       src
+      gen/hs
   ghc-options: -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-export-lists -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints -Wno-partial-type-signatures -Wno-missing-export-lists -Wno-name-shadowing
   build-depends:
-      base >=4.7 && <5
+      array
+    , base >=4.7 && <5
     , comonad
     , containers
     , free

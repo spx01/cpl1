@@ -11,7 +11,7 @@ data Loc = Loc
   { locFile :: FilePath
   , locLine :: !Int
   , locCol  :: !Int
-  }
+  } deriving (Eq)
 
 instance Show Loc where
   show (Loc f l c) = f ++ ":" ++ show l ++ ":" ++ show c
