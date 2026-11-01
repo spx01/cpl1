@@ -7,6 +7,7 @@ import Control.Comonad ( Comonad(extract) )
 import Data.List.NonEmpty ( NonEmpty )
 import Data.Kind ( Type )
 import Data.Void ( Void )
+import Data.Functor.Foldable
 
 data Loc = Loc
   { locFile :: FilePath
@@ -128,6 +129,12 @@ data Method p a = Method
 data Feature p a = FAttr (Attr p a) | FMethod (Method p a)
   deriving (Functor, Foldable, Traversable)
 
+fAttr :: LId -> LTy -> Maybe (Expr p a) -> Feature p a
+fAttr name ty init = FAttr (Attr name ty init)
+
+fMethod :: LId -> [Param] -> LTy -> Expr p a -> Feature p a
+fMethod name params ret body = FMethod (Method name params ret body)
+
 data Param = Param
   { paName :: LId
   , paTy   :: LTy
@@ -136,7 +143,7 @@ data Param = Param
 type Expr p a = Cofree (ExprF p) (Loc, a)
 
 newtype Prog p a = Prog
-  { prDefs :: [Class p a]
+  { prDefs :: NonEmpty (Class p a)
   } deriving (Functor, Foldable, Traversable)
 
 class HasLoc a where

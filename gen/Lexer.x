@@ -7,7 +7,7 @@ module Lexer
   , AlexPosn(..)
   , alexMonadScan
   , alexError
-  , runAlexFile
+  , runAlexParams
   , scanAll
   , Params(..)
   , defaultParams
@@ -78,6 +78,8 @@ tokens :-
 <0> @isvoid            { tok TIsVoid }
 <0> @true              { tok (TBool True) }
 <0> @false             { tok (TBool False) }
+<0> '@'                { tok TAt }
+<0> "."                { tok TDot }
 <0> ";"                { tok TSemi }
 <0> ","                { tok TComma }
 <0> ":"                { tok TColon }
@@ -85,12 +87,14 @@ tokens :-
 <0> "}"                { tok TRBrace }
 <0> "("                { tok TLParen }
 <0> ")"                { tok TRParen }
+<0> "~"                { tok TTilde }
 <0> "+"                { tok TPlus }
 <0> "-"                { tok TMinus }
 <0> "*"                { tok TStar }
 <0> "/"                { tok TSlash }
 <0> "="                { tok TEq }
-<0> "~"                { tok TTilde }
+<0> "<"                { tok TLt }
+<0> "<="               { tok TLeq }
 <0> "<-"               { tok TLArr }
 <0> "=>"               { tok TRArr }
 <0> $digit+            { tokWith (TInt . read) }
@@ -129,12 +133,14 @@ data TokenClass
   | TCase | TOf | TEsac
   | TWhile | TLoop | TPool
   | TLet | TIn
-  | TIsVoid | TNew | TNot
+  | TIsVoid | TNew | TNot | TTilde
   | TSemi | TComma | TColon
   | TLBrace | TRBrace
   | TLParen | TRParen
   | TPlus | TMinus | TStar | TSlash
-  | TEq | TTilde | TLArr | TRArr
+  | TEq | TLt | TLeq
+  | TDot | TAt
+  | TLArr | TRArr
   | TError Error | TEOF
   deriving (Show, Eq)
 
@@ -282,13 +288,13 @@ alexEOF = do
         | sc /= 0       -> undefined
       _ -> TEOF
 
-runAlexFile :: Params -> String -> Alex a -> Either String a
-runAlexFile p src act = runAlex src $ do
+runAlexParams :: Params -> String -> Alex a -> Either String a
+runAlexParams p src act = runAlex src $ do
   modifyUserState (infuseParams p)
   act
 
 scanAll :: Params -> String -> Either String [Token]
-scanAll p input = runAlexFile p input loop
+scanAll p input = runAlexParams p input loop
   where
     loop = do
       t <- alexMonadScan

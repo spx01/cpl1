@@ -22,9 +22,12 @@ source-repository head
 executable t1
   main-is: Main.hs
   other-modules:
+      BasicPrinter
       Scratch.Lexer
+      Scratch.Parser
       Syntax
       Lexer
+      Parser
       Paths_t1
   autogen-modules:
       Paths_t1
