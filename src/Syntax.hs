@@ -1,7 +1,8 @@
-{-# LANGUAGE TypeFamilies #-}
+{-# LANGUAGE TypeFamilies, PatternSynonyms #-}
+{-# OPTIONS_GHC -Wno-missing-pattern-synonym-signatures #-}
 module Syntax where
 
-import Control.Comonad.Cofree ( Cofree )
+import Control.Comonad.Cofree ( Cofree(..) )
 import Control.Comonad ( Comonad(extract) )
 import Data.List.NonEmpty ( NonEmpty )
 import Data.Kind ( Type )
@@ -162,3 +163,24 @@ instance HasLoc Param where
 
 instance HasLoc (Located a) where
   getLoc = locOf
+
+pattern IntLit l x = (l, ()) :< IntLitF x
+pattern StrLit l x = (l, ()) :< StrLitF x
+pattern BoolLit l x = (l, ()) :< BoolLitF x
+pattern Var l x = (l, ()) :< VarF x
+pattern New l x = (l, ()) :< NewF x
+pattern IsVoid l x = (l, ()) :< IsVoidF x
+pattern Not l x = (l, ()) :< NotF x
+pattern Neg l x = (l, ()) :< NegF x
+pattern Dispatch l rx cast name args = (l, ()) :< DispatchF rx cast name args
+pattern SelfDispatch l name args = (l, ()) :< SelfDispatchF () name args
+pattern Assign l name e = (l, ()) :< AssignF name e
+pattern If l c t e = (l, ()) :< IfF c t e
+pattern While l c b = (l, ()) :< WhileF c b
+pattern Block l es = (l, ()) :< BlockF es
+pattern LetMany l binds body = (l, ()) :< LetManyF () binds body
+pattern Let1 l bind body = (l, ()) :< Let1F () bind body
+pattern Case l branches = (l, ()) :< CaseF branches
+pattern Arith2 l op e1 e2 = (l, ()) :< Arith2F op e1 e2
+pattern Cmp l op e1 e2 = (l, ()) :< CmpF op e1 e2
+pattern Eq l e1 e2 = (l, ()) :< EqF e1 e2
