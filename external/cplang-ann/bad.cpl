@@ -1,0 +1,12 @@
+Int x = 5;
+Bool b = x < 3;
+Int x = 7;
+
+Int f(Int n, Float m) { Int n = 2; n + m; };
+
+x + b;
+if x then 1 else true fi;
+y = 3;
+f(1);
+f(true, 2);
+{ Int x = 1.5; x; };

@@ -1,0 +1,22 @@
+// definitions
+Int x = 5;
+Float y = .5e3;
+Float z = 2.;
+Bool b;
+
+/* block comment /* nested! */ still a comment */
+
+Int sq(Int n) { n * n; };
+Int unit() { 1; };
+
+// precedence corners
+-x + y;
+2 + 3 <= 5;
+a < b < c;
+x = a + b < c;
+1 - 2 - 3;
+1 + 2 * 3;
+
+if x < 3 then sq(x) else { Int t = 2; t + 1; } fi;
+for i = 0, i < 10, i = i + 1 do print(i);
+iffy = fi2;
