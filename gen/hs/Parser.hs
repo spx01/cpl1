@@ -8,6 +8,7 @@
 {-# LANGUAGE NoStrictData #-}
 {-# LANGUAGE UnboxedTuples #-}
 {-# LANGUAGE PartialTypeSignatures #-}
+{-# LANGUAGE RecordWildCards #-}
 module Parser where
 
 import Lexer
@@ -944,8 +945,34 @@ parseProg = happySomeParser where
 happySeq = happyDontSeq
 
 
-parseError :: Token -> a
-parseError _ = error "parse error"
+parseError :: Token -> Alex a
+parseError (Token loc cls) = alexError $
+  errLoc loc $
+    case cls of
+      TError e -> errTok e
+      TEOF     -> errEOF
+      _        -> errGeneric cls
+
+errEOF :: String
+errEOF = "Syntax error: Unexpected EOF"
+
+errGeneric :: TokenClass -> String
+errGeneric cls = "Syntax error: Unexpected token " ++ show cls
+
+errLoc :: Loc -> String -> String
+errLoc Loc{..} msg = concat
+  ["\"", locFile, "\", line ", show locLine, ":", show locCol, ", ", msg, "\n"]
+
+errTok :: Error -> String
+errTok e = "Lexical error: " ++ aux e
+  where
+    aux (InvalidChar c) = "Invalid character: " ++ [c]
+    aux BCTerminator    = "Unmatched *)"
+    aux BCEOF           = "EOF in comment"
+    aux StrEOF          = "EOF in string constant"
+    aux StrUnescNL      = "Unterminated string constant"
+    aux StrLenExc       = "String constant too long"
+    aux StrNul          = "String contains null character"
 
 lexer :: (Token -> Alex a) -> Alex a
 lexer = (alexMonadScan >>=)

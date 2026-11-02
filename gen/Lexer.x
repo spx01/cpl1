@@ -11,6 +11,7 @@ module Lexer
   , scanAll
   , Params(..)
   , defaultParams
+  , Error(..)
   ) where
 
 import Syntax (Loc(..))
@@ -108,6 +109,7 @@ tokens :-
 <str> \"               { endString }
 <str> \\[.\n]          { addToStringEsc }
 <str> \n               { tok (TError StrUnescNL) }
+<str> \0               { tok (TError StrNul) }
 <str> [^\"\0]          { addToString }
 <strlen> ()            { strLenError }
 .                      { tokWith (TError . InvalidChar . head') }
@@ -151,6 +153,7 @@ data Error
   | StrEOF
   | StrLenExc
   | StrUnescNL
+  | StrNul
   deriving (Show, Eq)
 
 ------------------------------------------------------------------------
