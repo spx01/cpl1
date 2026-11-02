@@ -78,7 +78,7 @@ tokens :-
 <0> @isvoid            { tok TIsVoid }
 <0> @true              { tok (TBool True) }
 <0> @false             { tok (TBool False) }
-<0> '@'                { tok TAt }
+<0> "@"                { tok TAt }
 <0> "."                { tok TDot }
 <0> ";"                { tok TSemi }
 <0> ","                { tok TComma }

@@ -6,6 +6,7 @@ import Syntax
 import Data.List.NonEmpty ( NonEmpty(..), (<|) )
 import Data.List.NonEmpty qualified as NE
 import Control.Comonad.Cofree ( Cofree(..) )
+import Data.Foldable ( toList )
 }
 
 %name parseProg Prog
@@ -70,24 +71,76 @@ import Control.Comonad.Cofree ( Cofree(..) )
 
 %%
 
+SepBy(p, sep)
+  : {- empty -}                                          { [] }
+  | SepBy1_(p, sep)                                      { reverse (toList $1) }
+
+SepBy1_(p, sep)
+  : p                                                    { $1 :| [] }
+  | SepBy1_(p, sep) sep p                                { $3 <| $1 }
+
+SepBy1(p, sep)
+  : SepBy1_(p, sep)                                      { NE.reverse $1 }
+
 Prog :: { Prog 'Parsed () }
-  : Classes                                    { Prog (NE.reverse $1) }
+  : Classes                                              { Prog (NE.reverse $1) }
 
 Classes :: { NonEmpty (Class 'Parsed ()) }
-  : Class                                      { $1 :| [] }
-  | Classes Class                              { $2 <| $1 }
+  : Class ';'                                            { $1 :| [] }
+  | Classes Class ';'                                    { $2 <| $1 }
 
 Class :: { Class 'Parsed () }
-  : class type '{' Features '}'                { Cl (typ $2) Nothing (reverse $4) }
-  | class type inherits type '{' Features '}'  { Cl (typ $2) (Just (typ $4)) (reverse $6) }
+  : class type '{' Features '}'                          { Cl (typ $2) Nothing (reverse $4) }
+  | class type inherits type '{' Features '}'            { Cl (typ $2) (Just (typ $4)) (reverse $6) }
 
 Features :: { [Feature 'Parsed ()] }
-  : {- empty -}                                { [] }
-  | Features Feature ';'                       { $2 : $1 }
+  : {- empty -}                                          { [] }
+  | Features Feature ';'                                 { $2 : $1 }
 
 Feature :: { Feature 'Parsed () }
-  : id '(' {- Params -} ')' ':' type '{' '}'   { FMethod (name $1) [] (typ $5) placeholderExpr }
-  | id ':' type                                { FAttr (name $1) (typ $3) Nothing }
+  : id '(' SepBy(Param, ',') ')' ':' type '{' Expr '}'   { FMethod (name $1) $3 (typ $6) $8 }
+  | id ':' type                                          { FAttr (name $1) (typ $3) Nothing }
+  | id ':' type '<-' Expr                                { FAttr (name $1) (typ $3) (Just $5) }
+
+Param :: { Param }
+  : id ':' type                                          { Param (name $1) (typ $3) }
+
+Bind :: { Bind (Expr 'Parsed ()) }
+  : id ':' type                                          { Bind (name $1) (typ $3) Nothing }
+  | id ':' type '<-' Expr                                { Bind (name $1) (typ $3) (Just $5) }
+
+Branches :: { NonEmpty (Branch (Expr 'Parsed ())) }
+  : Branch                                               { $1 :| [] }
+  | Branches Branch ';'                                  { $2 <| $1 }
+
+Branch :: { Branch (Expr 'Parsed ()) }
+  : id ':' type '=>' Expr                                { Branch (name $1) (typ $3) $5 }
+
+Expr :: { Expr 'Parsed () }
+  : int                                                  { intLit $1 }
+  | string                                               { strLit $1 }
+  | bool                                                 { boolLit $1 }
+  | id                                                   { let L l x = name $1 in Var l x }
+  | id '<-' Expr                                         { (Assign `inLoc` $2) (name $1) $3 }
+  | Expr '.' id '(' SepBy(Expr, ',') ')'                 { (Dispatch `inLoc` $2) $1 Nothing (name $3) $5 }
+  | Expr '@' type '.' id '(' SepBy(Expr, ',') ')'        { (Dispatch `inLoc` $4) $1 (Just (typ $3)) (name $5) $7 }
+  | id '(' SepBy(Expr, ',') ')'                          { (SelfDispatch `inLoc` $2) (name $1) $3 }
+  | if Expr then Expr else Expr fi                       { (If `inLoc` $1) $2 $4 $6 }
+  | while Expr loop Expr pool                            { (While `inLoc` $1) $2 $4 }
+  | let SepBy1(Bind, ',') in Expr                        { (LetMany `inLoc` $1) $2 $4 }
+  | case Expr of Branches esac                           { (Case `inLoc` $1) $2 (NE.reverse $4) }
+  | new type                                             { (New `inLoc` $1) (typ $2) }
+  | isvoid Expr                                          { (IsVoid `inLoc` $1) $2 }
+  | not Expr                                             { (Not `inLoc` $1) $2 }
+  | '~' Expr                                             { (Neg `inLoc` $1) $2 }
+  | Expr '+'  Expr                                       { (Arith2 `inLoc` $2) OpAdd $1 $3 }
+  | Expr '-'  Expr                                       { (Arith2 `inLoc` $2) OpSub $1 $3 }
+  | Expr '*'  Expr                                       { (Arith2 `inLoc` $2) OpMul $1 $3 }
+  | Expr '/'  Expr                                       { (Arith2 `inLoc` $2) OpDiv $1 $3 }
+  | Expr '=' Expr                                        { (Eq `inLoc` $2) $1 $3 }
+  | Expr '<'  Expr                                       { (Cmp `inLoc` $2) OpLt $1 $3 }
+  | Expr '<=' Expr                                       { (Cmp `inLoc` $2) OpLe $1 $3 }
+
 
 {
 parseError :: Token -> a
@@ -96,9 +149,6 @@ parseError _ = error "parse error"
 lexer :: (Token -> Alex a) -> Alex a
 lexer = (alexMonadScan >>=)
 
-placeholderExpr :: Expr 'Parsed ()
-placeholderExpr = IntLit (Loc "" 0 0) 0
-
 name :: Token -> LId
 name (Token loc (TId n)) = L loc n
 name t                   = error $ "name: " ++ show t
@@ -106,4 +156,15 @@ name t                   = error $ "name: " ++ show t
 typ :: Token -> LTy
 typ (Token loc (TTy t)) = L loc t
 typ t                   = error $ "typ: " ++ show t
+
+intLit, strLit, boolLit :: Token -> Expr p ()
+intLit (Token l (TInt n))   = IntLit l n
+intLit t                    = error $ "intLit: " ++ show t
+strLit (Token l (TStr s))   = StrLit l s
+strLit t                    = error $ "strLit: " ++ show t
+boolLit (Token l (TBool b)) = BoolLit l b
+boolLit t                   = error $ "boolLit: " ++ show t
+
+inLoc :: (Loc -> a) -> Token -> a
+inLoc f t = f (tokLoc t)
 }

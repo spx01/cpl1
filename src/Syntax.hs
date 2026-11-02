@@ -64,7 +64,7 @@ data ExprF p r
   | Let1F    !(Inv (XLetMany p)) (Bind r) r
 
   -- case
-  | CaseF (NonEmpty (Branch r))
+  | CaseF r (NonEmpty (Branch r))
 
   -- new
   | NewF LTy
@@ -183,7 +183,7 @@ pattern While l c b = (l, ()) :< WhileF c b
 pattern Block l es = (l, ()) :< BlockF es
 pattern LetMany l binds body = (l, ()) :< LetManyF () binds body
 pattern Let1 l bind body = (l, ()) :< Let1F () bind body
-pattern Case l branches = (l, ()) :< CaseF branches
+pattern Case l e branches = (l, ()) :< CaseF e branches
 pattern Arith2 l op e1 e2 = (l, ()) :< Arith2F op e1 e2
 pattern Cmp l op e1 e2 = (l, ()) :< CmpF op e1 e2
 pattern Eq l e1 e2 = (l, ()) :< EqF e1 e2
