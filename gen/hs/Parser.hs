@@ -211,7 +211,7 @@ happyReduction_8 (happy_x_7 `HappyStk`
          = case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOutTok happy_x_5 of { happy_var_5 -> 
         happyIn9
-                 (fMethod (name happy_var_1) [] (typ happy_var_5) placeholderExpr
+                 (FMethod (name happy_var_1) [] (typ happy_var_5) placeholderExpr
         ) `HappyStk` happyRest}}
 
 happyReduce_9 :: () => Happy_GHC_Exts.Int# -> Token -> Happy_GHC_Exts.Int# -> Happy_IntList -> HappyStk (HappyAbsSyn ) -> Alex (HappyAbsSyn )
@@ -222,7 +222,7 @@ happyReduction_9 happy_x_3
          =  case happyOutTok happy_x_1 of { happy_var_1 -> 
         case happyOutTok happy_x_3 of { happy_var_3 -> 
         happyIn9
-                 (fAttr (name happy_var_1) (typ happy_var_3) Nothing
+                 (FAttr (name happy_var_1) (typ happy_var_3) Nothing
         )}}
 
 happyTerminalToTok term = case term of {

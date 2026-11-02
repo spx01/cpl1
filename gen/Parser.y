@@ -86,8 +86,8 @@ Features :: { [Feature 'Parsed ()] }
   | Features Feature ';'                       { $2 : $1 }
 
 Feature :: { Feature 'Parsed () }
-  : id '(' {- Params -} ')' ':' type '{' '}'   { fMethod (name $1) [] (typ $5) placeholderExpr }
-  | id ':' type                                { fAttr (name $1) (typ $3) Nothing }
+  : id '(' {- Params -} ')' ':' type '{' '}'   { FMethod (name $1) [] (typ $5) placeholderExpr }
+  | id ':' type                                { FAttr (name $1) (typ $3) Nothing }
 
 {
 parseError :: Token -> a
