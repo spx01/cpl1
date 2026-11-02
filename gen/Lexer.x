@@ -14,8 +14,9 @@ module Lexer
   , Error(..)
   ) where
 
-import Syntax (Loc(..))
+import Syntax ( Loc(..) )
 import Control.Monad
+import Data.Maybe ( fromJust )
 }
 
 %wrapper "monadUserState"
@@ -108,11 +109,11 @@ tokens :-
 <0> \"                 { beginString }
 <str> \"               { endString }
 <str> \\[.\n]          { addToStringEsc }
-<str> \n               { tok (TError StrUnescNL) }
-<str> \0               { tok (TError StrNul) }
+<str> \n               { strErr StrUnescNL `andBegin` 0 }
+<str> \0               { strErr StrNul }
 <str> [^\"\0]          { addToString }
-<strlen> ()            { strLenError }
-.                      { tokWith (TError . InvalidChar . head') }
+<strlen> ()            { (fmap . fmap) (<* resetString) (strErr StrLenExc) `andBegin` 0 }
+<0, str> .             { tokWith (TError . InvalidChar . head') }
 
 {
 ------------------------------------------------------------------------
@@ -163,8 +164,9 @@ data Error
 data AlexUserState = AlexUserState
   { fileName  :: FilePath
   , bcDepth   :: Int
-  , strStart  :: Loc
-  , strBuf    :: String
+  , bcStart   :: Maybe Loc
+  , strStart  :: Maybe Loc
+  , strBuf    :: Maybe String
   , maxStrLen :: Int
   }
 
@@ -181,19 +183,25 @@ infuseParams Params{..} s = s{ fileName = pFileName, maxStrLen = pMaxStrLen }
 
 alexInitUserState :: AlexUserState
 alexInitUserState = AlexUserState
-  "<input>" 0 undefined undefined (pMaxStrLen defaultParams)
+  "<input>" 0 Nothing Nothing Nothing (pMaxStrLen defaultParams)
 
 modifyUserState :: (AlexUserState -> AlexUserState) -> Alex ()
 modifyUserState f = alexGetUserState >>= alexSetUserState . f
 
 decDepth :: Alex Int
 decDepth = do
-  modifyUserState (\st -> st{ bcDepth = bcDepth st - 1 })
+  modifyUserState (\st -> st
+    { bcDepth = bcDepth st - 1
+    , bcStart = if bcDepth st == 1 then Nothing else bcStart st
+    })
   bcDepth <$> alexGetUserState
 
-incDepth :: Alex Int
-incDepth = do
-  modifyUserState (\st -> st{ bcDepth = bcDepth st + 1 })
+incDepth :: Loc -> Alex Int
+incDepth l = do
+  modifyUserState (\st -> st
+    { bcDepth = bcDepth st + 1
+    , bcStart = if bcDepth st == 0 then Just l else bcStart st
+    })
   bcDepth <$> alexGetUserState
 
 getMaxStrLen :: Alex Int
@@ -201,7 +209,7 @@ getMaxStrLen = maxStrLen <$> alexGetUserState
 
 resetString :: Alex ()
 resetString =
-  modifyUserState (\st -> st{ strStart = undefined, strBuf = undefined })
+  modifyUserState (\st -> st{ strStart = Nothing, strBuf = Nothing })
 
 ------------------------------------------------------------------------
 -- Helpers
@@ -224,9 +232,25 @@ tokWith f (pos, _, _, input) len = do
 tok :: TokenClass -> AlexAction Token
 tok = tokWith . const
 
+strErr' :: Error -> Alex Token
+strErr' e = do
+  loc <- fromJust . strStart <$> alexGetUserState
+  pure (Token loc (TError e))
+
+strErr :: Error -> AlexAction Token
+strErr = const . const . strErr'
+
+bcErr' :: Error -> Alex Token
+bcErr' e = do
+  loc <- fromJust . bcStart <$> alexGetUserState
+  pure (Token loc (TError e))
+
+bcErr :: Error -> AlexAction Token
+bcErr = const . const . bcErr'
+
 beginComment :: AlexAction Token
-beginComment i l = do
-  void incDepth
+beginComment i@(pos, _, _, _) l = do
+  void $ mkLoc pos >>= incDepth
   begin comment i l
 
 endComment :: AlexAction Token
@@ -238,29 +262,23 @@ beginString :: AlexAction Token
 beginString i@(pos, _, _, _) l = do
   loc <- mkLoc pos
   modifyUserState
-    (\st -> st{ strStart = loc, strBuf = mempty })
+    (\st -> st{ strStart = Just loc, strBuf = Just mempty })
   begin str i l
 
 endString :: AlexAction Token
 endString _ _ = do
   st <- alexGetUserState
-  resetString
-  let s = reverse (strBuf st)
+  let s = reverse (fromJust $ strBuf st)
   n <- getMaxStrLen
-  alexSetStartCode $
-    if length s <= n
-      then 0
-      else strlen
-  pure $ Token (strStart st) $ TStr $
-    take n s
-
-strLenError :: AlexAction Token
-strLenError = tok (TError StrLenExc) `andBegin` 0
+  if length s <= n
+    then resetString >> alexSetStartCode 0
+    else alexSetStartCode strlen
+  pure $ Token (fromJust $ strStart st) $ TStr $ take n s
 
 addToString' :: String -> Alex Token
 addToString' s = do
   modifyUserState
-    (\st -> st{ strBuf = reverse s ++ strBuf st })
+    (\st -> st{ strBuf = fmap (reverse s ++) (strBuf st) })
   alexMonadScan
 
 addToString :: AlexAction Token
@@ -283,13 +301,12 @@ alexEOF = do
   loc <- mkLoc pos
   sc <- alexGetStartCode
   alexSetStartCode 0
-  pure $ Token loc $
-    case sc of
-      _
-        | sc == comment -> TError BCEOF
-        | sc == str     -> TError StrEOF
-        | sc /= 0       -> undefined
-      _ -> TEOF
+  case sc of
+    _
+      | sc == comment -> bcErr'  BCEOF
+      | sc == str     -> strErr' StrEOF
+      | sc /= 0       -> undefined
+    _ -> pure $ Token loc TEOF
 
 runAlexParams :: Params -> String -> Alex a -> Either String a
 runAlexParams p src act = runAlex src $ do

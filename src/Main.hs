@@ -11,16 +11,28 @@ getFilePath = do
   [path] <- getArgs
   pure path
 
+runInput :: FilePath -> String -> String
+runInput f inp =
+  case tokStream of
+    Left  _ -> error "Panic: lexer"
+    Right ts
+      | errs@(_:_) <- [P.errLoc l (P.errTok e) | L.Token l (L.TError e) <- ts]
+        -> wrapErr $ concat errs
+    _ -> res
+  where
+    wrapErr   = (++ "Compilation halted\n")
+    params    = L.defaultParams{ L.pFileName = f }
+    tokStream = L.scanAll params inp
+    parserRes = L.runAlexParams params inp P.parseProg
+    res = case parserRes of
+      Left err   -> wrapErr err
+      Right prog -> ppProg prog
+
 task1 :: IO ()
 task1 = do
   f   <- getFilePath
   inp <- withFile f ReadMode hGetContents'
-  let params    = L.defaultParams{ L.pFileName = f }
-  let tokStream = L.scanAll params inp
-  let res       = L.runAlexParams params inp P.parseProg
-  case res of
-    Left  err  -> putStr err >> putStrLn "Compilation halted" >> print tokStream
-    Right prog -> putStr (ppProg prog)
+  putStr (runInput f inp)
 
 main :: IO ()
 main = task1
