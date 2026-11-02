@@ -110,11 +110,15 @@ Bind :: { Bind (Expr 'Parsed ()) }
   | id ':' type '<-' Expr                                { Bind (name $1) (typ $3) (Just $5) }
 
 Branches :: { NonEmpty (Branch (Expr 'Parsed ())) }
-  : Branch                                               { $1 :| [] }
+  : Branch ';'                                           { $1 :| [] }
   | Branches Branch ';'                                  { $2 <| $1 }
 
 Branch :: { Branch (Expr 'Parsed ()) }
   : id ':' type '=>' Expr                                { Branch (name $1) (typ $3) $5 }
+
+Exprs :: { NonEmpty (Expr 'Parsed ()) }
+  : Expr ';'                                             { $1 :| [] }
+  | Exprs Expr ';'                                       { $2 <| $1 }
 
 Expr :: { Expr 'Parsed () }
   : int                                                  { intLit $1 }
@@ -127,6 +131,7 @@ Expr :: { Expr 'Parsed () }
   | id '(' SepBy(Expr, ',') ')'                          { (SelfDispatch `inLoc` $2) (name $1) $3 }
   | if Expr then Expr else Expr fi                       { (If `inLoc` $1) $2 $4 $6 }
   | while Expr loop Expr pool                            { (While `inLoc` $1) $2 $4 }
+  | '{' Exprs '}'                                        { (Block `inLoc` $1) (NE.reverse $2) }
   | let SepBy1(Bind, ',') in Expr                        { (LetMany `inLoc` $1) $2 $4 }
   | case Expr of Branches esac                           { (Case `inLoc` $1) $2 (NE.reverse $4) }
   | new type                                             { (New `inLoc` $1) (typ $2) }
@@ -140,6 +145,7 @@ Expr :: { Expr 'Parsed () }
   | Expr '=' Expr                                        { (Eq `inLoc` $2) $1 $3 }
   | Expr '<'  Expr                                       { (Cmp `inLoc` $2) OpLt $1 $3 }
   | Expr '<=' Expr                                       { (Cmp `inLoc` $2) OpLe $1 $3 }
+  | '(' Expr ')'                                         { $2 }
 
 
 {

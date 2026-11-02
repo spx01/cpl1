@@ -68,7 +68,7 @@ exprTree = cata go'
     go (AssignF i e)             = Node "<-" [leafL i, e]
     go (DispatchF e1 mt me args) = Node "." $
       e1 : maybeToList (leafL <$> mt) ++ [leafL me] ++ args
-    go (SelfDispatchF _ me args) = Node "self." $ leafL me : args
+    go (SelfDispatchF _ me args) = Node "implicit dispatch" $ leafL me : args
     go (IfF c t e)               = Node "if" [c, t, e]
     go (WhileF c b)              = Node "while" [c, b]
     go (BlockF b)                = Node "block" (toList b)
