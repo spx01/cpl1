@@ -1,5 +1,5 @@
 {
-{-# LANGUAGE RecordWildCards #-}
+{-# LANGUAGE RecordWildCards, ViewPatterns #-}
 module Lexer
   ( Token(..)
   , TokenClass(..)
@@ -308,13 +308,16 @@ alexEOF = do
       | sc /= 0       -> undefined
     _ -> pure $ Token loc TEOF
 
+prelex :: String -> String
+prelex = filter (/= '\r')
+
 runAlexParams :: Params -> String -> Alex a -> Either String a
-runAlexParams p src act = runAlex src $ do
+runAlexParams p (prelex -> src) act = runAlex src $ do
   modifyUserState (infuseParams p)
   act
 
 scanAll :: Params -> String -> Either String [Token]
-scanAll p input = runAlexParams p input loop
+scanAll p (prelex -> input) = runAlexParams p input loop
   where
     loop = do
       t <- alexMonadScan
