@@ -16,6 +16,13 @@ dependencies:
 - free
 - comonad
 - array
+- directory
+- filepath
+- regex-tdfa
+- terminal-size
+- prettyprinter
+- prettyprinter-ansi-terminal
+- text
 
 ghc-options:
 - -Wall

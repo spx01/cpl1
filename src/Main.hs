@@ -5,6 +5,7 @@ import System.IO
 import Parser qualified as P
 import Lexer qualified as L
 import TreePrinter ( ppProg )
+import Checker qualified as C
 
 getFilePath :: IO FilePath
 getFilePath = do
@@ -35,4 +36,4 @@ task1 = do
   putStr (runInput f inp)
 
 main :: IO ()
-main = task1
+main = C.runChecker (C.Params "tests" ((pure .) . runInput) (Just "out"))
