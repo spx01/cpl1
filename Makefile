@@ -10,4 +10,14 @@ gen/hs/Parser.hs: gen/Parser.y
 
 gen: alex happy
 
-.PHONY: alex happy gen
+build: gen
+	stack build
+
+run: gen
+	stack run
+
+pack:
+	rm -f archive.zip
+	zip -r archive.zip src/ gen/ .ghci package.yaml Setup.hs stack.yaml t1.cabal Makefile
+
+.PHONY: alex happy gen build run pack
