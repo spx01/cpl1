@@ -16,8 +16,11 @@ build: gen
 run: gen
 	stack run
 
-pack:
+git.log:
+	git log >git.log
+
+pack: git.log
 	rm -f archive.zip
-	zip -r archive.zip src/ gen/ .ghci package.yaml Setup.hs stack.yaml t1.cabal Makefile
+	zip -r archive.zip src/ gen/ .ghci package.yaml Setup.hs stack.yaml t1.cabal Makefile git.log
 
 .PHONY: alex happy gen build run pack
