@@ -1,0 +1,68 @@
+{-# LANGUAGE PatternSynonyms #-}
+module Common where
+
+data Loc = Loc
+  { locFile :: FilePath
+  , locLine :: !Int
+  , locCol  :: !Int
+  } deriving (Eq)
+
+instance Show Loc where
+  show (Loc f l c) = f ++ ":" ++ show l ++ ":" ++ show c
+
+data Located a = L { locOf :: Loc, unLoc :: a }
+  deriving (Functor, Foldable, Traversable)
+
+instance (Show a) => Show (Located a) where
+  show (L _ x) = show x
+
+data LexerError
+  = InvalidChar Char
+  | BCTerminator
+  | BCEOF
+  | StrEOF
+  | StrLenExc
+  | StrUnescNL
+  | StrNul
+  deriving (Show, Eq)
+
+data ParserError
+  = UnexpectedEOF
+  | UnexpectedToken Token
+
+newtype ParseError = PE (Located (Either LexerError ParserError))
+
+{-# COMPLETE PELex, PEParse #-}
+
+pattern PELex :: Loc -> LexerError -> ParseError
+pattern PELex l le = PE (L l (Left le))
+
+pattern PEParse :: Loc -> ParserError -> ParseError
+pattern PEParse l pe = PE (L l (Right pe))
+
+data Token = Token
+  { tokLoc   :: Loc
+  , tokClass :: TokenClass
+  } deriving (Eq)
+
+instance Show Token where
+  show (Token l c) = "T(" ++ show c ++ ")@" ++ show l
+
+data TokenClass
+  = TInt Integer | TBool Bool | TStr String
+  | TTy String | TId String
+  | TClass | TInherits
+  | TIf | TThen | TElse | TFi
+  | TCase | TOf | TEsac
+  | TWhile | TLoop | TPool
+  | TLet | TIn
+  | TIsVoid | TNew | TNot | TTilde
+  | TSemi | TComma | TColon
+  | TLBrace | TRBrace
+  | TLParen | TRParen
+  | TPlus | TMinus | TStar | TSlash
+  | TEq | TLt | TLeq
+  | TDot | TAt
+  | TLArr | TRArr
+  | TError LexerError | TEOF
+  deriving (Show, Eq)

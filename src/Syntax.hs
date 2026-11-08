@@ -7,21 +7,7 @@ import Control.Comonad ( Comonad(extract) )
 import Data.List.NonEmpty ( NonEmpty )
 import Data.Kind ( Type )
 import Data.Void ( Void )
-
-data Loc = Loc
-  { locFile :: FilePath
-  , locLine :: !Int
-  , locCol  :: !Int
-  } deriving (Eq)
-
-instance Show Loc where
-  show (Loc f l c) = f ++ ":" ++ show l ++ ":" ++ show c
-
-data Located a = L { locOf :: Loc, unLoc :: a }
-  deriving (Functor, Foldable, Traversable)
-
-instance (Show a) => Show (Located a) where
-  show (L _ x) = show x
+import Common
 
 type Id  = String
 type LId = Located Id

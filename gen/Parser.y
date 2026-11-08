@@ -1,6 +1,9 @@
 {
 {-# LANGUAGE RecordWildCards #-}
-module Parser where
+module Parser
+  ( parseProg
+  )
+  where
 
 import Lexer
 import Syntax
@@ -8,12 +11,14 @@ import Data.List.NonEmpty ( NonEmpty(..), (<|) )
 import Data.List.NonEmpty qualified as NE
 import Control.Comonad.Cofree ( Cofree(..) )
 import Data.Foldable ( toList )
+import ParserMonad
+import Common
 }
 
 %name parseProg Prog
 %tokentype { Token }
 %error { parseError }
-%monad { Alex } { >>= } { return }
+%monad { P } { >>= } { return }
 %lexer { lexer } { Token _ TEOF }
 
 %token
@@ -148,39 +153,29 @@ Expr :: { Expr 'Parsed () }
   | Expr '<=' Expr                                       { (Cmp `inLoc` $2) OpLe $1 $3 }
   | '(' Expr ')'                                         { $2 }
 
-
 {
-parseError :: Token -> Alex a
-parseError (Token loc cls) = alexError $
-  errLoc loc $
+type Error = ParseError
+
+nextToken :: P Token
+nextToken = liftAlex lexToken >>= \case
+  Token l (TError e) -> report (PELex l e) >> nextToken
+  t                  -> pure t
+
+drain :: P ()
+drain = nextToken >>= \case
+  Token _ TEOF -> pure ()
+  _            -> drain
+
+parseError :: Token -> P a
+parseError t@(Token l cls) = do
+  report . PEParse l $
     case cls of
-      TError e -> errTok e
-      TEOF     -> errEOF
-      _        -> errGeneric cls
+      TEOF -> UnexpectedEOF
+      _    -> UnexpectedToken t
+  drain >> abort
 
-errEOF :: String
-errEOF = "Syntax error: Unexpected EOF"
-
-errGeneric :: TokenClass -> String
-errGeneric cls = "Syntax error: Unexpected token " ++ show cls
-
-errLoc :: Loc -> String -> String
-errLoc Loc{..} msg = concat
-  ["\"", locFile, "\", line ", show locLine, ":", show locCol, ", ", msg, "\n"]
-
-errTok :: Error -> String
-errTok e = "Lexical error: " ++ aux e
-  where
-    aux (InvalidChar c) = "Invalid character: " ++ [c]
-    aux BCTerminator    = "Unmatched *)"
-    aux BCEOF           = "EOF in comment"
-    aux StrEOF          = "EOF in string constant"
-    aux StrUnescNL      = "Unterminated string constant"
-    aux StrLenExc       = "String constant too long"
-    aux StrNul          = "String contains null character"
-
-lexer :: (Token -> Alex a) -> Alex a
-lexer = (alexMonadScan >>=)
+lexer :: (Token -> P a) -> P a
+lexer = (nextToken >>=)
 
 name :: Token -> LId
 name (Token loc (TId n)) = L loc n

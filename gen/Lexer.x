@@ -3,20 +3,21 @@
 module Lexer
   ( Token(..)
   , TokenClass(..)
-  , Alex
+  , Alex(..)
   , AlexPosn(..)
-  , alexMonadScan
   , alexError
   , runAlexParams
   , scanAll
   , Params(..)
   , defaultParams
-  , Error(..)
+  , AlexState(..)
+  , runAlexParams'
+  , lexToken
   ) where
 
-import Syntax ( Loc(..) )
 import Control.Monad
 import Data.Maybe ( fromJust )
+import Common
 }
 
 %wrapper "monadUserState"
@@ -109,65 +110,24 @@ tokens :-
 <0> \"                 { beginString }
 <str> \"               { endString }
 <str> \\[.\n]          { addToStringEsc }
-<str> \n               { strErr StrUnescNL `andBegin` 0 }
+<str> \n               { endStringErrRecover StrUnescNL }
 <str> \0               { strErr StrNul }
 <str> [^\"\0]          { addToString }
-<strlen> ()            { (fmap . fmap) (<* resetString) (strErr StrLenExc) `andBegin` 0 }
 <0, str> .             { tokWith (TError . InvalidChar . head') }
 
 {
-------------------------------------------------------------------------
--- Tokens
-------------------------------------------------------------------------
-
-data Token = Token
-  { tokLoc   :: Loc
-  , tokClass :: TokenClass
-  } deriving (Eq)
-
-instance Show Token where
-  show (Token l c) = "T(" ++ show c ++ ")@" ++ show l
-
-data TokenClass
-  = TInt Integer | TBool Bool | TStr String
-  | TTy String | TId String
-  | TClass | TInherits
-  | TIf | TThen | TElse | TFi
-  | TCase | TOf | TEsac
-  | TWhile | TLoop | TPool
-  | TLet | TIn
-  | TIsVoid | TNew | TNot | TTilde
-  | TSemi | TComma | TColon
-  | TLBrace | TRBrace
-  | TLParen | TRParen
-  | TPlus | TMinus | TStar | TSlash
-  | TEq | TLt | TLeq
-  | TDot | TAt
-  | TLArr | TRArr
-  | TError Error | TEOF
-  deriving (Show, Eq)
-
-data Error
-  = InvalidChar Char
-  | BCTerminator
-  | BCEOF
-  | StrEOF
-  | StrLenExc
-  | StrUnescNL
-  | StrNul
-  deriving (Show, Eq)
-
 ------------------------------------------------------------------------
 -- User State
 ------------------------------------------------------------------------
 
 data AlexUserState = AlexUserState
-  { fileName  :: FilePath
-  , bcDepth   :: Int
-  , bcStart   :: Maybe Loc
-  , strStart  :: Maybe Loc
-  , strBuf    :: Maybe String
-  , maxStrLen :: Int
+  { fileName    :: FilePath
+  , bcDepth     :: Int
+  , bcStart     :: Maybe Loc
+  , strStart    :: Maybe Loc
+  , strBuf      :: Maybe String
+  , maxStrLen   :: Int
+  , pendingToks :: [Token]
   }
 
 data Params = Params
@@ -183,7 +143,7 @@ infuseParams Params{..} s = s{ fileName = pFileName, maxStrLen = pMaxStrLen }
 
 alexInitUserState :: AlexUserState
 alexInitUserState = AlexUserState
-  "<input>" 0 Nothing Nothing Nothing (pMaxStrLen defaultParams)
+  "<input>" 0 Nothing Nothing Nothing (pMaxStrLen defaultParams) []
 
 modifyUserState :: (AlexUserState -> AlexUserState) -> Alex ()
 modifyUserState f = alexGetUserState >>= alexSetUserState . f
@@ -214,6 +174,8 @@ resetString =
 ------------------------------------------------------------------------
 -- Helpers
 ------------------------------------------------------------------------
+
+type Error = LexerError
 
 head' :: [a] -> a
 head' (x : _) = x
@@ -265,21 +227,40 @@ beginString i@(pos, _, _, _) l = do
     (\st -> st{ strStart = Just loc, strBuf = Just mempty })
   begin str i l
 
-endString :: AlexAction Token
-endString _ _ = do
+endString' :: Alex Token
+endString' = do
   st <- alexGetUserState
   let s = reverse (fromJust $ strBuf st)
   n <- getMaxStrLen
+  let stok = Token (fromJust $ strStart st) $ TStr (take n s)
   if length s <= n
-    then resetString >> alexSetStartCode 0
-    else alexSetStartCode strlen
-  pure $ Token (fromJust $ strStart st) $ TStr $ take n s
+    then do
+      resetString
+      alexSetStartCode 0
+      pure stok
+    else do
+      pushPending stok
+      errTok <- strErr' StrLenExc
+      resetString
+      alexSetStartCode 0
+      pure errTok
+
+endString :: AlexAction Token
+endString _ _ = endString'
+
+endStringErrRecover :: Error -> AlexAction Token
+endStringErrRecover e _ _ = do
+  errTok <- strErr' e
+  endString' >>= \t -> case t of
+    Token _ (TError _) -> pushPendingFront t
+    _                  -> pushPending t
+  pure errTok
 
 addToString' :: String -> Alex Token
 addToString' s = do
   modifyUserState
     (\st -> st{ strBuf = fmap (reverse s ++) (strBuf st) })
-  alexMonadScan
+  lexToken
 
 addToString :: AlexAction Token
 addToString (_, _, _, s) len = addToString' (take len s)
@@ -308,20 +289,44 @@ alexEOF = do
       | sc /= 0       -> undefined
     _ -> pure $ Token loc TEOF
 
+pushPending :: Token -> Alex ()
+pushPending t = modifyUserState $
+  \st -> st{ pendingToks = pendingToks st ++ [t] }
+
+pushPendingFront :: Token -> Alex ()
+pushPendingFront t = modifyUserState $
+  \st -> st{ pendingToks = t : pendingToks st }
+
 prelex :: String -> String
 prelex = filter (/= '\r')
+
+lexToken :: Alex Token
+lexToken = do
+  st <- alexGetUserState
+  case pendingToks st of
+    []     -> alexMonadScan
+    t : ts -> do
+      modifyUserState $ \st -> st{ pendingToks = ts }
+      pure t
 
 runAlexParams :: Params -> String -> Alex a -> Either String a
 runAlexParams p (prelex -> src) act = runAlex src $ do
   modifyUserState (infuseParams p)
   act
 
-scanAll :: Params -> String -> Either String [Token]
-scanAll p (prelex -> input) = runAlexParams p input loop
+runAlexParams' :: Params -> String -> AlexState
+runAlexParams' p (prelex -> src) =
+  either (error . ("lexer init: " ++)) id $
+    runAlexParams p src (Alex $ \s -> Right (s, s))
+
+scanAll :: Params -> String -> [Token]
+scanAll p (prelex -> input) =
+  either (error . ("lexer panic: " ++)) id $
+    runAlexParams p input loop
   where
     loop = do
-      t <- alexMonadScan
+      t <- lexToken
       case tokClass t of
-        TEOF -> pure [t]
-        _    -> (t :) <$> loop
+        TEOF              -> pure [t]
+        _                 -> (t :) <$> loop
 }

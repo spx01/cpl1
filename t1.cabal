@@ -23,6 +23,8 @@ executable t1
   main-is: Main.hs
   other-modules:
       Checker
+      Common
+      ParserMonad
       Scratch.Lexer
       Scratch.Parser
       Syntax

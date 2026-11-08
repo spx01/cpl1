@@ -9,6 +9,7 @@ import Data.Foldable
 import Data.Maybe ( maybeToList )
 import Control.Comonad.Trans.Cofree (CofreeF(..))
 import Data.Functor.Base
+import Common
 
 leaf :: String -> Tree String
 leaf s = Node s []
