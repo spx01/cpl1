@@ -25,6 +25,7 @@ data Params = Params
   { pDir            :: FilePath
   , pProg           :: FilePath -> String -> IO String
   , pOut            :: Maybe FilePath
+  , pRefOmitPattern :: String
   }
 
 listFiles :: FilePath -> IO [FilePath]
@@ -52,17 +53,15 @@ maybeWriteOutput (Params{ pOut = Just outDir }) testName out =
     writeFile (outDir </> testName ++ ".out") out
 maybeWriteOutput _ _ _ = pure ()
 
-cmp :: String -> String -> Bool
-cmp = (==) `on` norm
+cmp :: Params -> String -> String -> Bool
+cmp p = (==) `on` norm
   where
     norm =
       filter (/= '\r')
       >>> trim
       >>> lines
       >>> fmap trim
-      >>> filter (not . (=~ reg) . fmap toLower)
-    -- TODO: extract this out of here
-    reg = "(\\[debug\\]|syntax error)" :: String
+      >>> filter (not . (=~ pRefOmitPattern p) . fmap toLower)
 
 padded :: [String] -> [Text]
 padded names = T.pack . (\s -> s ++ replicate (n - length s) ' ') <$> names
@@ -95,7 +94,7 @@ runTest p name = do
   output <- pProg p (name ++ ".cl") input
   maybeWriteOutput p name output
   ref    <- readFile' rf
-  pure $ cmp output ref
+  pure $ cmp p output ref
   where
     sf = sourceFile p name
     rf = refFile p name

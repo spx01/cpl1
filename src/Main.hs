@@ -61,4 +61,9 @@ task1 = do
   putStr (runInput f inp)
 
 main :: IO ()
-main = C.runChecker (C.Params "tests" ((pure .) . runInputDebug) (Just "out"))
+main = C.runChecker $ C.Params
+  { pDir            = "tests"
+  , pProg           = (pure .) . runInputDebug
+  , pOut            = Just "out"
+  , pRefOmitPattern = "(\\[debug\\]|syntax error)"
+  }
