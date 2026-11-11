@@ -10,6 +10,7 @@ import Common
 import ParserMonad
 import System.Environment ( getArgs )
 import Text.Regex.TDFA
+import System.FilePath ( takeFileName )
 
 getFilePath :: IO FilePath
 getFilePath = do
@@ -70,4 +71,4 @@ main = do
       }
     a : _ -> do
       inp <- openFile a ReadMode >>= hGetContents'
-      putStr (runInput (not . isSyntaxError) a inp)
+      putStr (runInput (not . isSyntaxError) (takeFileName a) inp)
