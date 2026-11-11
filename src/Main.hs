@@ -1,7 +1,6 @@
 {-# LANGUAGE RecordWildCards #-}
 module Main where
 
-import System.Environment ( getArgs )
 import System.IO
 import Parser qualified as P
 import Lexer qualified as L
@@ -9,6 +8,7 @@ import TreePrinter ( ppProg )
 import Checker qualified as C
 import Common
 import ParserMonad
+import System.Environment ( getArgs )
 
 getFilePath :: IO FilePath
 getFilePath = do
@@ -61,9 +61,15 @@ task1 = do
   putStr (runInput f inp)
 
 main :: IO ()
-main = C.runChecker $ C.Params
-  { pDir            = "tests"
-  , pProg           = (pure .) . runInputDebug
-  , pOut            = Just "out"
-  , pRefOmitPattern = "(\\[debug\\]|syntax error)"
-  }
+main = do
+  args <- getArgs
+  case args of
+    [] -> C.runChecker $ C.Params
+      { pDir            = "tests"
+      , pProg           = (pure .) . runInputDebug
+      , pOut            = Just "out"
+      , pRefOmitPattern = "(\\[debug\\]|syntax error)"
+      }
+    a : _ -> do
+      inp <- openFile a ReadMode >>= hGetContents'
+      putStr (runInput a inp)
