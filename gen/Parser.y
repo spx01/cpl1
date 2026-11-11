@@ -67,7 +67,8 @@ import Common
 %right in
 %right '<-'
 %right not
-%nonassoc '<' '<=' '='
+-- %nonassoc '<' '<=' '='
+%left '<' '<=' '='
 %left '+' '-'
 %left '*' '/'
 %right isvoid
