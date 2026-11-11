@@ -9,6 +9,7 @@ import Checker qualified as C
 import Common
 import ParserMonad
 import System.Environment ( getArgs )
+import Text.Regex.TDFA
 
 getFilePath :: IO FilePath
 getFilePath = do
@@ -34,19 +35,22 @@ printParseErr = \case
     errLoc Loc{..} msg =
       concat ["\"", locFile, "\", line ", show locLine, ":", show locCol, ", ", msg]
 
-runInput :: FilePath -> String -> String
-runInput f inp =
+isSyntaxError :: String -> Bool
+isSyntaxError = (=~ "Syntax error:")
+
+runInput :: (String -> Bool) -> FilePath -> String -> String
+runInput outPred f inp =
   case runP params inp P.parseProg of
     (Just prog, []) -> ppProg prog
     (_,         es) -> unlines $
-      (printParseErr <$> es) ++ ["Compilation halted"]
+      filter outPred (printParseErr <$> es) ++ ["Compilation halted"]
   where
     params = L.defaultParams{ L.pFileName = f }
 
-runInputDebug :: FilePath -> String -> String
-runInputDebug f inp = out ++ "[debug] " ++ tokens
+runInputDebug :: (String -> Bool) -> FilePath -> String -> String
+runInputDebug outPred f inp = out ++ "[debug] " ++ tokens
   where
-    out    = runInput f inp
+    out    = runInput outPred f inp
     tokens = dumpToks f inp
 
 dumpToks :: FilePath -> String -> String
@@ -54,22 +58,16 @@ dumpToks f inp = show (L.scanAll params inp) ++ "\n"
   where
     params = L.defaultParams{ L.pFileName = f }
 
-task1 :: IO ()
-task1 = do
-  f   <- getFilePath
-  inp <- withFile f ReadMode hGetContents'
-  putStr (runInput f inp)
-
 main :: IO ()
 main = do
   args <- getArgs
   case args of
     [] -> C.runChecker $ C.Params
       { pDir            = "tests"
-      , pProg           = (pure .) . runInputDebug
+      , pProg           = (pure .) . runInputDebug (const True)
       , pOut            = Just "out"
       , pRefOmitPattern = "(\\[debug\\]|syntax error)"
       }
     a : _ -> do
       inp <- openFile a ReadMode >>= hGetContents'
-      putStr (runInput a inp)
+      putStr (runInput (not . isSyntaxError) a inp)
