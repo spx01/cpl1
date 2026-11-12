@@ -25,33 +25,49 @@ executable t1
       Checker
       Common
       ParserMonad
+      Scratch.ASTExperiment
       Scratch.Lexer
       Scratch.Parser
+      Scratch.VarNode.Common
+      Scratch.VarNode.Prototype
       Syntax
       TreePrinter
       Lexer
       Parser
+      Data.Row
+      Data.Row.Dictionaries
+      Data.Row.Internal
+      Data.Row.Records
+      Data.Row.Switch
+      Data.Row.Variants
       Paths_t1
   autogen-modules:
       Paths_t1
   hs-source-dirs:
       src
       gen/hs
+      vendor/row-types/src
   ghc-options: -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-export-lists -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints -Wno-partial-type-signatures -Wno-missing-export-lists -Wno-name-shadowing
   build-depends:
       array
     , base >=4.7 && <5
     , comonad
+    , constraints
     , containers
+    , deepseq
     , directory
     , filepath
     , free
+    , generic-lens
+    , hashable
     , mtl
     , prettyprinter
     , prettyprinter-ansi-terminal
+    , profunctors
     , recursion-schemes
     , regex-tdfa
     , terminal-size
     , text
     , transformers
+    , unordered-containers
   default-language: GHC2024

@@ -23,6 +23,12 @@ dependencies:
 - prettyprinter
 - prettyprinter-ansi-terminal
 - text
+- constraints
+- deepseq
+- hashable
+- unordered-containers
+- generic-lens
+- profunctors
 
 ghc-options:
 - -Wall
@@ -45,3 +51,4 @@ executables:
     source-dirs:
     - src
     - gen/hs
+    - vendor/row-types/src
