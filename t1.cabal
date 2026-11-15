@@ -54,6 +54,7 @@ executable t1
     , comonad
     , constraints
     , containers
+    , dec
     , deepseq
     , directory
     , filepath
@@ -66,6 +67,8 @@ executable t1
     , profunctors
     , recursion-schemes
     , regex-tdfa
+    , singletons
+    , singletons-base
     , terminal-size
     , text
     , transformers

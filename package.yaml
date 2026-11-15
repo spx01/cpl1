@@ -29,6 +29,9 @@ dependencies:
 - unordered-containers
 - generic-lens
 - profunctors
+- dec
+- singletons
+- singletons-base
 
 ghc-options:
 - -Wall
