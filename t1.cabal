@@ -32,11 +32,12 @@ executable t1
       Scratch.Lexer
       Scratch.Parser
       Scratch.Playground
-      Scratch.VarNode.Common
-      Scratch.VarNode.Prototype
       Syntax
       SyntaxIx
       TreePrinter
+      Viz.Edn
+      Viz.Encode
+      Viz.Tap
       Lexer
       Parser
       Data.Row
@@ -54,8 +55,10 @@ executable t1
       vendor/row-types/src
   ghc-options: -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-export-lists -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints -Wno-partial-type-signatures -Wno-missing-export-lists -Wno-name-shadowing
   build-depends:
-      array
+      aeson
+    , array
     , base >=4.7 && <5
+    , bytestring
     , comonad
     , constraints
     , containers
@@ -67,6 +70,7 @@ executable t1
     , free
     , generic-lens
     , hashable
+    , http-conduit
     , mtl
     , pretty-show
     , prettyprinter
@@ -74,6 +78,7 @@ executable t1
     , profunctors
     , recursion-schemes
     , regex-tdfa
+    , scientific
     , singletons
     , singletons-base
     , terminal-size

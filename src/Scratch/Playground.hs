@@ -8,6 +8,9 @@ import SyntaxIx
 import Data.Functor.Const
 import Common
 import IxRec
+import Viz.Encode qualified as V
+import Viz.Tap qualified as V
+import Data.Functor.Product
 
 p1 :: String
 p1 = $(embedStringFile "./tests/17-big.cl")
@@ -24,7 +27,13 @@ parse inp = case runParser defaultParams inp of
 >>> showStripped $ parse p2
 "ProgF (ClassF {clName = TyF \"A\", clParent = Nothing, clFeatures = [MethodF {meName = MeF \"f\", meParams = [ParamF {paName = IdF \"x\", paTy = TyF \"Int\"}], meRet = TyF \"Int\", meBody = IfF (CmpF OpLe (VarF (IdF \"x\")) (IntLitF 5)) (VarF (IdF \"x\")) (Arith2F OpAdd (VarF (IdF \"x\")) (IntLitF 1))}]} :| [])"
 
+>>> V.tapL "hello" (encodeSyntax (parse p2))
 -}
+
+encodeSyntax :: Syntax SurfP a s -> V.Tree
+encodeSyntax = V.encodeAnn (\(Pair (Const loc) _) -> Just (renderLoc loc))
+  where
+    renderLoc = V.showToTree
 
 printParseErr :: ParseError -> String
 printParseErr = \case

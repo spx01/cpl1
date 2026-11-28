@@ -34,6 +34,11 @@ dependencies:
 - singletons-base
 - file-embed
 - pretty-show
+- aeson
+- pretty-show
+- http-conduit
+- scientific
+- bytestring
 
 ghc-options:
 - -Wall

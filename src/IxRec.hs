@@ -20,6 +20,9 @@ pattern p :<< f <- (\(~(Pair (Const u) a :< f)) -> ((u, a), f) -> (p, f))
 pattern (:<\) :: a s -> f (Ann f (Product (Const u) a)) s -> AnnU u f a s
 pattern a :<\ f <- Pair _ a :< f
 
+pattern (:\<) :: u -> f (Ann f (Product (Const u) a)) s -> AnnU u f a s
+pattern u :\< f <- Pair (Const u) _ :< f
+
 class HTraversable f where
   htraverse :: (Applicative m)
     => (forall s. r s -> m (r' s)) -> f r s -> m (f r' s)
