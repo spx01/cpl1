@@ -27,6 +27,7 @@ executable t1
       IxRec
       Legacy
       ParserMonad
+      Passes.Desugar
       RowRec
       Scratch.ASTExperiment
       Scratch.Lexer
@@ -34,6 +35,7 @@ executable t1
       Scratch.Playground
       Syntax
       SyntaxIx
+      TH.Rephase
       TreePrinter
       Viz.Encode
       Viz.Vitrine
@@ -80,8 +82,10 @@ executable t1
     , scientific
     , singletons
     , singletons-base
+    , template-haskell
     , terminal-size
     , text
+    , th-abstraction
     , transformers
     , unordered-containers
   default-language: GHC2024

@@ -54,3 +54,6 @@ showStripped ::
   , forall r x. (forall y. Show (r y)) => Show (f r x))
   => Ann f a s -> String
 showStripped = show . StripAnn
+
+phantomU :: Product (Const a) (Const b) i1 -> Product (Const a) (Const b) i2
+phantomU (Pair (Const a) (Const b)) = Pair (Const a) (Const b)

@@ -1,4 +1,4 @@
-{-# LANGUAGE TypeFamilies, RecordWildCards, QuantifiedConstraints #-}
+{-# LANGUAGE TypeFamilies, RecordWildCards, QuantifiedConstraints, TemplateHaskell #-}
 {-# OPTIONS_GHC -Wno-partial-fields #-}
 {-# LANGUAGE UndecidableInstances #-}
 module SyntaxIx where
@@ -8,6 +8,7 @@ import Data.Void
 import Data.List.NonEmpty
 import IxRec
 import Common
+import TH.Rephase
 
 data Sort = ProgS | ClassS | BindS | FeatureS | ParamS | BranchS | ExprS | IdS | TyS | MeS
 data Phase = SurfP | CoreP
@@ -145,8 +146,8 @@ instance HTraversable (SyntaxF p) where
   htraverse f (ParamF a1 a2) = ParamF <$> f a1 <*> f a2
 
 deriving instance
-  ( forall x. Show (r x)
-  , Show (Inv (XLetMany p))
-  , Show (XLetMany p)
-  , Show (XSelfDispatch p)
-  ) => Show (SyntaxF p r s)
+  (forall x. Show (r x), ShowPhase p) => Show (SyntaxF p r s)
+
+type ShowPhase p = (Show (Inv (XLetMany p)), Show (XLetMany p), Show (XSelfDispatch p))
+
+deriveRephase ''SyntaxF

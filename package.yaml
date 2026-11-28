@@ -39,6 +39,8 @@ dependencies:
 - http-conduit
 - scientific
 - bytestring
+- th-abstraction
+- template-haskell
 
 ghc-options:
 - -Wall

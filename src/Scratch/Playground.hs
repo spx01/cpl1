@@ -11,6 +11,7 @@ import IxRec
 import Viz.Encode qualified as V
 import Viz.Vitrine qualified as Vi
 import Data.Functor.Product
+import Passes.Desugar
 
 p1 :: String
 p1 = $(embedStringFile "./tests/17-big.cl")
@@ -29,14 +30,15 @@ parse inp = case runParser defaultParams inp of
 
 >>> putAst "11-if" (parse p2)
 >>> putAst "17-big" (parse p1)
+>>> putAst "17-big-desugar" (desugar (parse p1))
 -}
 
-putAst :: String -> Syntax SurfP a s -> IO ()
+putAst :: (ShowPhase p) => String -> Syntax p a s -> IO ()
 putAst name = Vi.putWith Vi.defPost
   { Vi.pId = Just ("t1/ast/" ++ name), Vi.pLabel = Just name
   , Vi.pTypes = ["t1.cool.ast", "tree", "json"] } . encodeSyntax
 
-encodeSyntax :: Syntax SurfP a s -> V.Tree
+encodeSyntax :: (ShowPhase p) => Syntax p a s -> V.Tree
 encodeSyntax = V.encodeAnn (\(Pair (Const loc) _) -> Just (renderLoc loc))
   where
     renderLoc = V.showToTree
