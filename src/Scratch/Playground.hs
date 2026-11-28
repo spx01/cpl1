@@ -9,7 +9,7 @@ import Data.Functor.Const
 import Common
 import IxRec
 import Viz.Encode qualified as V
-import Viz.Tap qualified as V
+import Viz.Vitrine qualified as Vi
 import Data.Functor.Product
 
 p1 :: String
@@ -27,8 +27,14 @@ parse inp = case runParser defaultParams inp of
 >>> showStripped $ parse p2
 "ProgF (ClassF {clName = TyF \"A\", clParent = Nothing, clFeatures = [MethodF {meName = MeF \"f\", meParams = [ParamF {paName = IdF \"x\", paTy = TyF \"Int\"}], meRet = TyF \"Int\", meBody = IfF (CmpF OpLe (VarF (IdF \"x\")) (IntLitF 5)) (VarF (IdF \"x\")) (Arith2F OpAdd (VarF (IdF \"x\")) (IntLitF 1))}]} :| [])"
 
->>> V.tapL "hello" (encodeSyntax (parse p2))
+>>> putAst "11-if" (parse p2)
+>>> putAst "17-big" (parse p1)
 -}
+
+putAst :: String -> Syntax SurfP a s -> IO ()
+putAst name = Vi.putWith Vi.defPost
+  { Vi.pId = Just ("t1/ast/" ++ name), Vi.pLabel = Just name
+  , Vi.pTypes = ["t1.cool.ast", "tree", "json"] } . encodeSyntax
 
 encodeSyntax :: Syntax SurfP a s -> V.Tree
 encodeSyntax = V.encodeAnn (\(Pair (Const loc) _) -> Just (renderLoc loc))

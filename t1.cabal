@@ -35,9 +35,8 @@ executable t1
       Syntax
       SyntaxIx
       TreePrinter
-      Viz.Edn
       Viz.Encode
-      Viz.Tap
+      Viz.Vitrine
       Lexer
       Parser
       Data.Row
