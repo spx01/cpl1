@@ -24,13 +24,18 @@ executable t1
   other-modules:
       Checker
       Common
+      IxRec
+      Legacy
       ParserMonad
+      RowRec
       Scratch.ASTExperiment
       Scratch.Lexer
       Scratch.Parser
+      Scratch.Playground
       Scratch.VarNode.Common
       Scratch.VarNode.Prototype
       Syntax
+      SyntaxIx
       TreePrinter
       Lexer
       Parser
@@ -57,11 +62,13 @@ executable t1
     , dec
     , deepseq
     , directory
+    , file-embed
     , filepath
     , free
     , generic-lens
     , hashable
     , mtl
+    , pretty-show
     , prettyprinter
     , prettyprinter-ansi-terminal
     , profunctors

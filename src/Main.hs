@@ -59,8 +59,8 @@ dumpToks f inp = show (L.scanAll params inp) ++ "\n"
   where
     params = L.defaultParams{ L.pFileName = f }
 
-main :: IO ()
-main = do
+part1 :: IO ()
+part1 = do
   args <- getArgs
   case args of
     [] -> C.runChecker $ C.Params
@@ -72,3 +72,6 @@ main = do
     a : _ -> do
       inp <- openFile a ReadMode >>= hGetContents'
       putStr (runInput (not . isSyntaxError) (takeFileName a) inp)
+
+main :: IO ()
+main = part1

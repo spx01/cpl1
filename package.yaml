@@ -32,6 +32,8 @@ dependencies:
 - dec
 - singletons
 - singletons-base
+- file-embed
+- pretty-show
 
 ghc-options:
 - -Wall
