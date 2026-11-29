@@ -210,11 +210,10 @@ pSugar =
   ]
 
 desugarLet :: ∀ann s. (KS s)
-  => (ann "expr" -> ann "binder" -> ann "expr")
-  -> (ann "expr" -> ann "expr")
+  => (ann "expr" -> ann "expr")
   -> Ann (Layer SurfSyntaxSig) ann s
   -> Ann (Layer SyntaxSig) ann s
-desugarLet combine it = hcataAnn go
+desugarLet it = hcataAnn go
   where
     go ann l =
       case layerMulti (Proxy @'["expr"]) l of
@@ -227,9 +226,8 @@ desugarLet combine it = hcataAnn go
                 Right (LetMany binders body) ->
                   case binders of
                     [] -> body
-                    (bind@(ann' :<< _) : bs) ->
-                      combine ann ann'
-                        :<< In (Let bind (go (it ann) $ In $ LetMany bs body))
+                    (bind : bs) ->
+                      ann :<< In (Let bind (go (it ann) $ In $ LetMany bs body))
                 Left rest -> ann :<< Layer (Node rest)
     go :: ∀s'. (KS s')
       => ann s'

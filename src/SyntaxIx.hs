@@ -9,8 +9,12 @@ import Data.List.NonEmpty
 import IxRec
 import Common
 import TH.Rephase
+import Data.Singletons.TH
+import Data.Eq.Singletons
+import Data.Bool.Singletons
 
-data Sort = ProgS | ClassS | BindS | FeatureS | ParamS | BranchS | ExprS | IdS | TyS | MeS
+$(singletons [d| data Sort = ProgS | ClassS | BindS | FeatureS | ParamS | BranchS | ExprS | IdS | TyS | MeS deriving (Eq) |])
+
 data Phase = SurfP | CoreP
 
 data ArithOp2 = OpAdd | OpSub | OpMul | OpDiv
@@ -112,6 +116,39 @@ type family Inv a where
   Inv Void = ()
 
 type Syntax p a s = AnnU Loc (SyntaxF p) a s
+
+sortOf :: SyntaxF p r s -> SSort s
+sortOf = \case
+  IdF{} -> SIdS
+  TyF{} -> STyS
+  MeF{} -> SMeS
+  ProgF{} -> SProgS
+  ClassF{} -> SClassS
+  AttrF{} -> SFeatureS
+  MethodF{} -> SFeatureS
+  ParamF{} -> SParamS
+  BindF{} -> SBindS
+  BranchF{} -> SBranchS
+  IntLitF{} -> SExprS
+  StrLitF{} -> SExprS
+  BoolLitF{} -> SExprS
+  VarF{} -> SExprS
+  AssignF{} -> SExprS
+  DispatchF{} -> SExprS
+  SelfDispatchF{} -> SExprS
+  IfF{} -> SExprS
+  WhileF{} -> SExprS
+  BlockF{} -> SExprS
+  LetManyF{} -> SExprS
+  Let1F{} -> SExprS
+  CaseF{} -> SExprS
+  NewF{} -> SExprS
+  IsVoidF{} -> SExprS
+  NotF{} -> SExprS
+  NegF{} -> SExprS
+  Arith2F{} -> SExprS
+  CmpF{} -> SExprS
+  EqF{} -> SExprS
 
 instance HTraversable (SyntaxF p) where
   htraverse _ (IdF a1) = pure (IdF a1)

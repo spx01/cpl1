@@ -66,3 +66,18 @@ data TokenClass
   | TLArr | TRArr
   | TError LexerError | TEOF
   deriving (Show, Eq)
+
+data ClassPassError
+  = CDecIllegalName
+  | CDecRedefined String
+  | CParentIllegal String String
+  | CParentUndef String String
+  | CInheritCycle String [String]
+  deriving (Show, Eq)
+
+data TySym = SelfType | CTy String
+  deriving (Eq, Ord)
+
+parseTySym :: String -> TySym
+parseTySym "SELF_TYPE" = SelfType
+parseTySym s = CTy s

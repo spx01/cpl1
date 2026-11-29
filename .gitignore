@@ -3,3 +3,6 @@
 out/
 archive.zip
 git.log
+.vscode/
+dist-newstyle/
+out2/

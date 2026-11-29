@@ -17,9 +17,11 @@ pattern p :<< f <- (\(~(Pair (Const u) a :< f)) -> ((u, a), f) -> (p, f))
   where
     (u, a) :<< f = Pair (Const u) a :< f
 
+{-# COMPLETE (:<\) #-}
 pattern (:<\) :: a s -> f (Ann f (Product (Const u) a)) s -> AnnU u f a s
 pattern a :<\ f <- Pair _ a :< f
 
+{-# COMPLETE (:\<) #-}
 pattern (:\<) :: u -> f (Ann f (Product (Const u) a)) s -> AnnU u f a s
 pattern u :\< f <- Pair (Const u) _ :< f
 

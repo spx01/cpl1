@@ -6,35 +6,20 @@ import Parser qualified as P
 import Lexer qualified as L
 import TreePrinter ( ppProg )
 import Checker qualified as C
-import Common
 import ParserMonad
 import System.Environment ( getArgs )
 import Text.Regex.TDFA
 import System.FilePath ( takeFileName )
+import Control.Monad.Except
+import Legacy qualified
+import Passes.Desugar qualified as Pass
+import Passes.Classes qualified as Pass
+import ErrPrinter
 
 getFilePath :: IO FilePath
 getFilePath = do
   [path] <- getArgs
   pure path
-
-printParseErr :: ParseError -> String
-printParseErr = \case
-  PELex l le -> errLoc l . ("Lexical error: " ++) $
-    case le of
-      InvalidChar c -> "Invalid character: " ++ [c]
-      BCTerminator  -> "Unmatched *)"
-      BCEOF         -> "EOF in comment"
-      StrEOF        -> "EOF in string constant"
-      StrUnescNL    -> "Unterminated string constant"
-      StrLenExc     -> "String constant too long"
-      StrNul        -> "String contains null character"
-  PEParse l pe -> errLoc l . ("Syntax error: " ++) $
-    case pe of
-      UnexpectedEOF     -> "Unexpected EOF"
-      UnexpectedToken t -> "Unexpected token " ++ show t
-  where
-    errLoc Loc{..} msg =
-      concat ["\"", locFile, "\", line ", show locLine, ":", show locCol, ", ", msg]
 
 isSyntaxError :: String -> Bool
 isSyntaxError = (=~ "Syntax error:")
@@ -73,5 +58,34 @@ part1 = do
       inp <- openFile a ReadMode >>= hGetContents'
       putStr (runInput (not . isSyntaxError) (takeFileName a) inp)
 
+part2 :: IO ()
+part2 = do
+  args <- getArgs
+  case args of
+    [] -> C.runChecker $ C.Params
+      { pDir            = "tests2"
+      , pProg           = compiler
+      , pOut            = Just "out2"
+      , pRefOmitPattern = "$^"
+      }
+    a : _ -> do
+      inp <- openFile a ReadMode >>= hGetContents'
+      compiler (takeFileName a) inp >>= putStrLn
+  where
+    compiler filename inp = fmap (either halt id) $ runExceptT $ do
+      parsed <- case runP lexParams inp P.parseProg of
+        (Just ast1, []) -> pure ast1
+        (_,         es) -> throwError $ unlines (printParseErr <$> es)
+
+      let desugar = Pass.desugar (Legacy.syntax1'2 parsed)
+
+      _ <- case Pass.resolveClasses desugar of
+        ([],   Just scope) -> pure scope
+        (es,   _)          -> throwError $ unlines (printClassPassErr <$> es)
+      pure ""
+      where
+        lexParams = L.defaultParams{ L.pFileName = filename }
+        halt = (++ "\nCompilation halted")
+
 main :: IO ()
-main = part1
+main = part2
