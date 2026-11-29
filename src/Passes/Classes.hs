@@ -9,7 +9,6 @@ import Common
 import Data.Set ( Set )
 import Data.Set qualified as S
 import Control.Monad.Writer.CPS
-import Control.Monad.State.Strict
 import Data.Functor
 import Data.Foldable
 import IxRec
@@ -17,15 +16,13 @@ import Control.Arrow
 import Data.Bool.Singletons
 import Data.Eq.Singletons
 import Data.Functor.Product
+import Data.Tree
 
 type Err = Located ClassPassError
-type M = WriterT [Err] (State Bool)
-
-signalErr :: M ()
-signalErr = put True
+type M = Writer [Err]
 
 emitErr :: Loc -> ClassPassError -> M ()
-emitErr l e = tell [L l e] >> signalErr
+emitErr l e = tell [L l e]
 
 type F s = If (s == TyS) TySym (Const () s)
 
@@ -35,7 +32,12 @@ type ClassDec p = Syntax p FF ClassS
 
 data Edge = Edge Loc String (Maybe (Loc, TySym))
 
-newtype GlobalScope = GlobalScope (Map String String)
+data GlobalScope p = GlobalScope
+  { gsParents :: Map String String
+  , gsHier    :: Hier p
+  }
+
+type Hier p = [(PrimParent, Tree (ClassDec p))]
 
 builtins :: [String]
 builtins = ["Object", "Int", "String", "Bool", "IO"]
@@ -45,9 +47,6 @@ finals = ["Int", "String", "Bool"]
 
 builtinParents :: Map String String
 builtinParents = M.fromList [ (s, "Object") | s <- builtins, s /= "Object" ]
-
-mkGlobalScope :: Map String String -> GlobalScope
-mkGlobalScope = GlobalScope
 
 discoverNames :: forall p. [ClassDec p] -> M (Set String, [Edge])
 discoverNames = fmap (second reverse) . foldlM go (S.fromList builtins, mempty)
@@ -82,21 +81,25 @@ resolveEdges defs = foldlM go builtinParents
 resolveCycles :: Map String String -> [Edge] -> M ()
 resolveCycles m = mapM_ go
   where
-    go (Edge l c _) = case walkCycle c of
+    go (Edge l c _) = case toList (walkCycle c) of
       [] -> pure ()
       cy -> emitErr l (CInheritCycle c cy)
-    walkCycle c = aux (m M.!? c) []
+    walkCycle c = aux (m M.!? c) (S.singleton c)
       where
-        aux Nothing _    = []
+        aux Nothing _        = S.empty
         aux (Just c') cy
-          | c' == c      = cy
-          | otherwise    = aux (m M.!? c') (c' : cy)
+          | c == c'          = cy
+          | c' `S.member` cy = S.empty
+          | otherwise        = aux (m M.!? c') (c' `S.insert` cy)
 
 resolveClasses :: forall p.
-  Syntax p (Const ()) ProgS -> ([Err], Maybe GlobalScope)
-resolveClasses (_ :<< ProgF cs) = case ((`runState` False) . runWriterT) act of
-  ((parents, errs), failed) -> (errs,) $
-    if failed then Nothing else Just (mkGlobalScope parents)
+  Syntax p (Const ()) ProgS -> ([Err], Maybe (GlobalScope p))
+resolveClasses (_ :<< ProgF cs) = case runWriter act of
+  (parents, errs) -> (errs,) $
+    if not (null errs)
+      then Nothing
+      else Just $
+        GlobalScope parents (mkHierUnsafe parents cs')
   where
     alg :: Loc -> Const () s
       -> SyntaxF p (Ann (SyntaxF p) (Product (Const Loc) FF)) s
@@ -110,3 +113,19 @@ resolveClasses (_ :<< ProgF cs) = case ((`runState` False) . runWriterT) act of
       parents     <- resolveEdges names es
       resolveCycles parents es
       pure parents
+
+mkHierUnsafe :: forall p. Map String String -> [ClassDec p] -> Hier p
+mkHierUnsafe parents decls =
+  [ (prim, grow d) | d <- decls
+                   , Just prim <- [primOf (parents M.! nameOf d)] ]
+  where
+    nameOf :: ClassDec p -> String
+    nameOf (_ :<< ClassF{..}) =
+      case clName of
+        _ :<< TyF s -> s
+    grow :: ClassDec p -> Tree (ClassDec p)
+    grow = unfoldTree $
+      \d -> (d, M.findWithDefault [] (nameOf d) kids)
+    primOf = \case { "Object" -> Just PObject; "IO" -> Just PIO; _ -> Nothing }
+    kids = M.fromListWith (flip (++))
+      [ (parents M.! nameOf d, [d]) | d <- decls ]

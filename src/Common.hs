@@ -78,6 +78,13 @@ data ClassPassError
 data TySym = SelfType | CTy String
   deriving (Eq, Ord)
 
+newtype CName = CName String
+  deriving (Eq, Ord)
+
 parseTySym :: String -> TySym
 parseTySym "SELF_TYPE" = SelfType
 parseTySym s = CTy s
+
+data PrimParent
+  = PObject
+  | PIO
