@@ -1,5 +1,5 @@
 {-# LANGUAGE TypeFamilies, RecordWildCards #-}
-module Passes.Classes ( resolveClasses, ClassScope(..) ) where
+module Passes.Classes ( resolveClasses, GlobalScope(..) ) where
 
 import Data.Map.Strict ( Map )
 import Data.Map.Strict qualified as M
@@ -35,7 +35,7 @@ type ClassDec p = Syntax p FF ClassS
 
 data Edge = Edge Loc String (Maybe (Loc, TySym))
 
-newtype ClassScope = ClassScope (Map String String)
+newtype GlobalScope = GlobalScope (Map String String)
 
 builtins :: [String]
 builtins = ["Object", "Int", "String", "Bool", "IO"]
@@ -46,8 +46,8 @@ finals = ["Int", "String", "Bool"]
 builtinParents :: Map String String
 builtinParents = M.fromList [ (s, "Object") | s <- builtins, s /= "Object" ]
 
-mkClassScope :: Map String String -> ClassScope
-mkClassScope = ClassScope
+mkGlobalScope :: Map String String -> GlobalScope
+mkGlobalScope = GlobalScope
 
 discoverNames :: forall p. [ClassDec p] -> M (Set String, [Edge])
 discoverNames = fmap (second reverse) . foldlM go (S.fromList builtins, mempty)
@@ -93,12 +93,14 @@ resolveCycles m = mapM_ go
           | otherwise    = aux (m M.!? c') (c' : cy)
 
 resolveClasses :: forall p.
-  Syntax p (Const ()) ProgS -> ([Err], Maybe ClassScope)
+  Syntax p (Const ()) ProgS -> ([Err], Maybe GlobalScope)
 resolveClasses (_ :<< ProgF cs) = case ((`runState` False) . runWriterT) act of
   ((parents, errs), failed) -> (errs,) $
-    if failed then Nothing else Just (mkClassScope parents)
+    if failed then Nothing else Just (mkGlobalScope parents)
   where
-    alg :: Loc -> Const () s -> SyntaxF p (Ann (SyntaxF p) (Product (Const Loc) FF)) s -> AnnU Loc (SyntaxF p) FF s
+    alg :: Loc -> Const () s
+      -> SyntaxF p (Ann (SyntaxF p) (Product (Const Loc) FF)) s
+      -> AnnU Loc (SyntaxF p) FF s
     alg l c x = case sortOf x %== STyS of
       STrue  -> case x of TyF s -> (l, FF (parseTySym s)) :<< TyF s
       SFalse -> (l, FF c) :<< x
