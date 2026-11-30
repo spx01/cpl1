@@ -75,11 +75,22 @@ data ClassPassError
   | CInheritCycle String [String]
   deriving (Show, Eq)
 
+data FeaturePassError
+  = FAttrRedef AName
+  | FAttrRedefInh AName
+  | FAttrIllegalName
+  | FAttrTyUndef AName CName
+
 data TySym = SelfType | CTy String
   deriving (Eq, Ord)
 
-newtype CName = CName String
+newtype Name k = Name { unName :: String }
   deriving (Eq, Ord)
+
+data NameSort = NClass | NAttr | NMeth
+type CName = Name NClass
+type AName = Name NAttr
+type MName = Name NMeth
 
 parseTySym :: String -> TySym
 parseTySym "SELF_TYPE" = SelfType

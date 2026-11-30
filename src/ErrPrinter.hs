@@ -1,5 +1,7 @@
 {-# LANGUAGE RecordWildCards #-}
-module ErrPrinter where
+module ErrPrinter
+  ( errLoc, printParseErr, printClassPassErr, printFeaturePassErr )
+  where
 
 import Common
 
@@ -34,3 +36,17 @@ printClassPassErr (L l e) = errLoc l . ("Semantic error: " ++) $
     CParentIllegal c p -> uw ["Class", c, "has illegal parent", p]
     CParentUndef c p   -> uw ["Class", c, "has undefined parent", p]
     CInheritCycle c _  -> uw ["Inheritance cycle for class", c]
+
+ns :: Name k -> String
+ns = unName
+
+printFeaturePassErr :: Located (CName, FeaturePassError) -> String
+printFeaturePassErr (L l (Name c, e)) =
+  errLoc l . ("Semantic error: " ++) . uw . (pref :) $
+  case e of
+    FAttrRedef a     -> ["redefines attribute", ns a]
+    FAttrRedefInh a  -> ["redefines inherited attribute", ns a]
+    FAttrIllegalName -> ["has attribute with illegal name self"]
+    FAttrTyUndef a t -> ["has attribute", ns a, "with undefined type", ns t]
+  where
+    pref = uw ["Class", c]

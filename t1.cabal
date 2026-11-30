@@ -24,12 +24,14 @@ executable t1
   other-modules:
       Checker
       Common
+      Env
       ErrPrinter
       IxRec
       Legacy
       ParserMonad
       Passes.Classes
       Passes.Desugar
+      Passes.Features
       RowRec
       Scratch.ASTExperiment
       Scratch.Lexer

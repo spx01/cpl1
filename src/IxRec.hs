@@ -1,4 +1,4 @@
-{-# LANGUAGE PatternSynonyms, ViewPatterns, QuantifiedConstraints #-}
+{-# LANGUAGE PatternSynonyms, ViewPatterns, QuantifiedConstraints, TypeFamilies #-}
 module IxRec where
 
 import Data.Kind
@@ -8,6 +8,9 @@ import Data.Functor.Const
 
 type Ann :: ((k -> Type) -> k -> Type) -> (k -> Type) -> k -> Type
 data Ann f a s = a s :< f (Ann f a) s
+
+type family HBase x where
+  HBase (Ann f a s) = f (Ann f a) s
 
 type AnnU u f a s = Ann f (Product (Const u) a) s
 
@@ -59,3 +62,11 @@ showStripped = show . StripAnn
 
 phantomU :: Product (Const a) (Const b) i1 -> Product (Const a) (Const b) i2
 phantomU (Pair (Const a) (Const b)) = Pair (Const a) (Const b)
+
+reannM :: (HTraversable f, Monad m)
+  => (forall s. f (Ann f b) s -> a s -> m (b s))
+  -> Ann f a s -> m (Ann f b s)
+reannM f (a :< n) = do
+  n' <- htraverse (reannM f) n
+  b  <- f n' a
+  pure (b :< n')

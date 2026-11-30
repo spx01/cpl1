@@ -12,6 +12,7 @@ import TH.Rephase
 import Data.Singletons.TH
 import Data.Eq.Singletons
 import Data.Bool.Singletons
+import Data.Singletons.Decide ()
 
 $(singletons [d| data Sort = ProgS | ClassS | BindS | FeatureS | ParamS | BranchS | ExprS | IdS | TyS | MeS deriving (Eq) |])
 

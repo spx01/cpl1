@@ -1,5 +1,10 @@
 {-# LANGUAGE TypeFamilies, RecordWildCards #-}
-module Passes.Classes ( resolveClasses, GlobalScope(..) ) where
+module Passes.Classes
+  ( resolveClasses
+  , GlobalScope(..)
+  , Hier', ClassDec'
+  , F, FF(..)
+  , classExists ) where
 
 import Data.Map.Strict ( Map )
 import Data.Map.Strict qualified as M
@@ -24,20 +29,25 @@ type M = Writer [Err]
 emitErr :: Loc -> ClassPassError -> M ()
 emitErr l e = tell [L l e]
 
-type F s = If (s == TyS) TySym (Const () s)
+type F s = If (s == TyS) TySym ()
 
 newtype FF s = FF (F s)
 
-type ClassDec p = Syntax p FF ClassS
+type ClassDec' p a = Syntax p a ClassS
+type ClassDec p    = ClassDec' p FF
 
 data Edge = Edge Loc String (Maybe (Loc, TySym))
 
 data GlobalScope p = GlobalScope
-  { gsParents :: Map String String
+  { gsParents :: Map CName CName
   , gsHier    :: Hier p
   }
 
-type Hier p = [(PrimParent, Tree (ClassDec p))]
+classExists :: CName -> GlobalScope p -> Bool
+classExists n gs = unName n == "Object" || n `M.member` gsParents gs
+
+type Hier' p a = [(PrimParent, Tree (ClassDec' p a))]
+type Hier p    = Hier' p FF
 
 builtins :: [String]
 builtins = ["Object", "Int", "String", "Bool", "IO"]
@@ -99,14 +109,16 @@ resolveClasses (_ :<< ProgF cs) = case runWriter act of
     if not (null errs)
       then Nothing
       else Just $
-        GlobalScope parents (mkHierUnsafe parents cs')
+        GlobalScope
+          (M.mapKeysMonotonic Name . fmap Name $ parents)
+          (mkHierUnsafe parents cs')
   where
     alg :: Loc -> Const () s
       -> SyntaxF p (Ann (SyntaxF p) (Product (Const Loc) FF)) s
       -> AnnU Loc (SyntaxF p) FF s
-    alg l c x = case sortOf x %== STyS of
+    alg l _ x = case sortOf x %== STyS of
       STrue  -> case x of TyF s -> (l, FF (parseTySym s)) :<< TyF s
-      SFalse -> (l, FF c) :<< x
+      SFalse -> (l, FF ()) :<< x
     cs' = toList (hcataAnn' alg <$> cs)
     act = do
       (names, es) <- discoverNames cs'

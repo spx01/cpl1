@@ -13,6 +13,7 @@ import Control.Monad.Except
 import Legacy qualified
 import Passes.Desugar qualified as Pass
 import Passes.Classes qualified as Pass
+import Passes.Features qualified as Pass
 import ErrPrinter
 
 getFilePath :: IO FilePath
@@ -78,13 +79,17 @@ part2 = do
 
       let desugar = Pass.desugar (Legacy.syntax1'2 parsed)
 
-      _ <- case Pass.resolveClasses desugar of
-        ([],   Just scope) -> pure scope
-        (es,   _)          -> throwError $ unlines (printClassPassErr <$> es)
+      gs <- case Pass.resolveClasses desugar of
+        ([], Just scope) -> pure scope
+        (es, _)          -> throwError $ unlines (printClassPassErr <$> es)
+
+      _ <- case Pass.resolveFeatures (`Pass.classExists` gs) (Pass.gsHier gs) of
+        ([], h) -> pure h
+        (es, _) -> throwError $ unlines (printFeaturePassErr <$> es)
       pure ""
       where
         lexParams = L.defaultParams{ L.pFileName = filename }
-        halt = (++ "\nCompilation halted")
+        halt = (++ "Compilation halted")
 
 main :: IO ()
 main = part2
