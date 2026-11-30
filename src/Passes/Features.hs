@@ -64,9 +64,24 @@ addAttr a Nothing e   = e{ ceInvalidAttrs = a `S.insert` ceInvalidAttrs e }
 addAttr a (Just ts) e = e{ ceValidAttrs = M.insert a ts (ceValidAttrs e) }
 
 defaultEnv :: PrimParent -> ClassEnv
-defaultEnv pp = ClassEnv mempty mempty mempty mempty name -- TODO
+defaultEnv pp = ClassEnv mempty mempty (builtinMeths pp) mempty name
   where
     name = Name $ case pp of { PObject -> "Object"; PIO -> "IO" }
+    builtinMeths = (M.fromList .) $ \case
+      PObject ->
+        [ mkObj "abort"     [] $ CTy "Object"
+        , mkObj "type_name" [] $ CTy "String"
+        , mkObj "copy"      []   SelfType
+        ]
+      PIO ->
+        [ mkIO "out_string" ["String"] SelfType
+        , mkIO "out_int"    ["Int"]    SelfType
+        , mkIO "in_string"  []       $ CTy "String"
+        , mkIO "in_int"     []       $ CTy "Int"
+        ]
+    mk o m ps ret = (Name m, MethInfo ret (Name <$> ps) (Name o))
+    mkObj = mk "Object"
+    mkIO = mk "IO"
 
 populateFeatures :: (CName -> Bool) -> Hier' CoreP Prev.FF -> M (Hier' CoreP FF)
 populateFeatures isDef = mapM $ \(pp, hier@(Node r _)) -> do
