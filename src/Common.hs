@@ -76,10 +76,18 @@ data ClassPassError
   deriving (Show, Eq)
 
 data FeaturePassError
-  = FAttrRedef AName
-  | FAttrRedefInh AName
+  = FAttrRedef VName
+  | FAttrRedefInh VName
   | FAttrIllegalName
-  | FAttrTyUndef AName CName
+  | FAttrTyUndef VName CName
+  | FOvlArityMis MName
+  | FOvlRetMis MName TySym TySym
+  | FParamIllegalName MName
+  | FParamTyIllegal MName VName
+  | FOvlParamMis MName VName CName CName
+  | FMethRedef MName
+  | FParamRedef MName VName
+  | FParamTyUndef MName VName CName
 
 data TySym = SelfType | CTy String
   deriving (Eq, Ord)
@@ -87,9 +95,9 @@ data TySym = SelfType | CTy String
 newtype Name k = Name { unName :: String }
   deriving (Eq, Ord)
 
-data NameSort = NClass | NAttr | NMeth
+data NameSort = NClass | NVar | NMeth
 type CName = Name NClass
-type AName = Name NAttr
+type VName = Name NVar
 type MName = Name NMeth
 
 parseTySym :: String -> TySym

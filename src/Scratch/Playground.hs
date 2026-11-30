@@ -70,8 +70,10 @@ envRows :: ClassDec' p PF.FF -> [(String, V.Tree)]
 envRows ((_, PF.FF PF.ClassEnv{..}) :<< _) =
      [ (unName a, V.Str (tySym t)) | (a, t) <- M.toList ceValidAttrs ]
   ++ [ (unName a, V.Str "<invalid>") | a <- S.toList ceInvalidAttrs ]
-  ++ [ (unName m ++ "()", V.Str ("(" ++ commas (unName <$> fs) ++ ") -> " ++ tySym r))
-     | (m, (r, fs)) <- M.toList ceMeths ]
+  ++ [ ( unName m ++ "()"
+       , V.Str ("(" ++ commas (unName <$> miParamTys) ++ ") -> " ++ tySym miRet
+                ++ " [" ++ unName miOrigin ++ "]") )
+     | (m, PF.MethInfo{..}) <- M.toList ceMeths ]
   where
     commas = foldr1' (\x y -> x ++ ", " ++ y)
     foldr1' _ [] = ""
@@ -117,6 +119,14 @@ hierGraphWith rows h = V.Obj
 >>> putAst "p2-ast" (parse p2)
 
 >>> putFeatures "p3-features" p3
+"<input>", line 6:5, Semantic error: Class A redefines method f
+"<input>", line 14:10, Semantic error: Method self of class B has formal parameter with illegal name self
+"<input>", line 16:16, Semantic error: Method h of class B redefines formal parameter x
+"<input>", line 18:11, Semantic error: Method i of class B has formal parameter x with illegal type SELF_TYPE
+"<input>", line 20:11, Semantic error: Method j of class B has formal parameter x with undefined type Z
+"<input>", line 28:5, Semantic error: Class D overrides method f with different number of formal parameters
+"<input>", line 32:20, Semantic error: Class E overrides method f but changes type of formal parameter v from Int to Bool
+"<input>", line 36:27, Semantic error: Class F overrides method f but changes return type from Int to Bool
 
 >>> putAst "p3-ast" (parse p3)
 

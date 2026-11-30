@@ -1,6 +1,6 @@
-{-# LANGUAGE RecordWildCards #-}
+{-# LANGUAGE RecordWildCards, ViewPatterns #-}
 module Passes.Features
-  ( resolveFeatures, ClassEnv(..), F, FF(..) )
+  ( resolveFeatures, ClassEnv(..), MethInfo(..), F, FF(..) )
   where
 
 import Passes.Classes hiding ( F, FF )
@@ -18,15 +18,14 @@ import Data.Foldable
 import Data.Functor
 import Data.Set ( Set )
 import Data.Set qualified as S
+import Control.Monad
+import Control.Arrow
 
 type Err = Located (CName, FeaturePassError)
 type M = Writer [Err]
 
 emitErr :: CName -> Loc -> FeaturePassError -> M ()
 emitErr c l e = tell [L l (c, e)]
-
-emitErrIn :: HBase (ClassDec' p a) -> Loc -> FeaturePassError -> M ()
-emitErrIn x = let _ :<< TyF n = clName x in emitErr (Name n)
 
 type F s =
   If (s == TyS) TySym
@@ -38,42 +37,128 @@ newtype FF s = FF (F s)
 
 type ClassDec = ClassDec' CoreP FF
 
-data ClassEnv = ClassEnv
-  { ceValidAttrs   :: Map AName TySym
-  , ceInvalidAttrs :: Set AName
-  , ceMeths        :: Map MName (TySym, [CName])
+data MethInfo = MethInfo
+  { miRet      :: TySym
+  , miParamTys :: [CName]
+  , miOrigin   :: CName
   }
 
-attrExists :: AName -> ClassEnv -> Bool
+data ClassEnv = ClassEnv
+  { ceValidAttrs   :: Map VName TySym
+  , ceInvalidAttrs :: Set VName
+  , ceMeths        :: Map MName MethInfo
+  , ceInvalidMeths :: Set MName
+  , ceName         :: CName
+  }
+
+invalidMethExists :: MName -> ClassEnv -> Bool
+invalidMethExists m env = m `S.member` ceInvalidMeths env
+
+attrExists :: VName -> ClassEnv -> Bool
 attrExists a env =
   a `M.member` ceValidAttrs env
-  || a `S.member` ceInvalidAttrs env
+    || a `S.member` ceInvalidAttrs env
 
-addAttr :: AName -> Maybe TySym -> ClassEnv -> ClassEnv
+addAttr :: VName -> Maybe TySym -> ClassEnv -> ClassEnv
 addAttr a Nothing e   = e{ ceInvalidAttrs = a `S.insert` ceInvalidAttrs e }
 addAttr a (Just ts) e = e{ ceValidAttrs = M.insert a ts (ceValidAttrs e) }
 
 defaultEnv :: PrimParent -> ClassEnv
-defaultEnv _ = ClassEnv mempty mempty mempty -- TODO
+defaultEnv pp = ClassEnv mempty mempty mempty mempty name -- TODO
+  where
+    name = Name $ case pp of { PObject -> "Object"; PIO -> "IO" }
 
 populateFeatures :: (CName -> Bool) -> Hier' CoreP Prev.FF -> M (Hier' CoreP FF)
 populateFeatures isDef = mapM $ \(pp, hier@(Node r _)) -> do
   initEnv <- addLocalEnv isDef (defaultEnv pp) r
   (pp,) <$> unfoldTreeM (populateFeaturesCoalg isDef) (initEnv, hier)
 
-attrName :: String -> Maybe AName
-attrName = \case { "self" -> Nothing; x -> Just (Name x) }
+varName :: String -> Maybe VName
+varName = \case { "self" -> Nothing; x -> Just (Name x) }
+
+getMethInfo :: MName -> ClassEnv -> Maybe MethInfo
+getMethInfo m env = ceMeths env M.!? m
+
+mkOverload
+  :: (CName -> Bool)
+  -> CName
+  -> Located MName
+  -> [Syntax CoreP Prev.FF ParamS]
+  -> Located TySym
+  -> MethInfo
+  -> M (Maybe MethInfo)
+mkOverload isDef c (L locM m) ps (L locRet ret) cand = do
+  let
+    tys0 = miParamTys cand
+    ret0 = miRet cand
+  let
+    w1 = execWriter $ do
+      when (length ps /= length tys0) $ emitErr c locM (FOvlArityMis m)
+  tell w1
+  (_, paramsOk) <- checkParams isDef c m ps (Just tys0)
+  let
+    w2 = execWriter $ do
+      when (ret /= ret0) $ emitErr c locRet (FOvlRetMis m ret0 ret)
+  tell w2
+  case paramsOk of
+    Just _ | null (w1 ++ w2) -> pure . Just $ cand{ miOrigin = c }
+    _ -> pure Nothing
+
+checkParams
+  :: (CName -> Bool) -> CName -> MName -> [Syntax CoreP Prev.FF ParamS]
+  -> Maybe [CName] -> M (Set VName, Maybe [(VName, CName)])
+checkParams isDef c m ps ovls =
+    fmap (second (fmap reverse)) $
+      foldlM go (mempty, Just []) $
+        zip ps (maybe (ps $> Nothing) ((++ repeat Nothing) . fmap Just) ovls)
+  where
+    go :: (Set VName, Maybe [(VName, CName)])
+      -> (Syntax CoreP Prev.FF ParamS, Maybe CName)
+      -> M (Set VName, Maybe [(VName, CName)])
+    go (paramDefs, acc) (param, mty0) = do
+      let
+        locP :\< ParamF (_ :<< IdF ns) ((locTy, Prev.FF ts) :<< _) = param
+        contNewParam pName = do
+          let paramDefs' = S.insert pName paramDefs
+          case ts of
+            SelfType -> do
+              emitErr c locTy (FParamTyIllegal m pName)
+              pure (paramDefs', Nothing)
+            CTy t -> do
+              let ty :: CName = Name t
+              case () of
+                _ | not (isDef ty) -> do
+                    emitErr c locTy (FParamTyUndef m pName ty)
+                    pure (paramDefs', Nothing)
+                  | Just ty0 <- mty0, ty0 /= ty -> do
+                    emitErr c locTy (FOvlParamMis m pName ty0 ty)
+                    pure (paramDefs', Nothing)
+                  | otherwise -> pure (paramDefs', ((pName, ty) :) <$> acc)
+      case varName ns of
+        Nothing -> emitErr c locP (FParamIllegalName m) $> (paramDefs, Nothing)
+        Just pName
+          | pName `S.member` paramDefs -> do
+            emitErr c locP (FParamRedef m pName)
+            pure (paramDefs, Nothing)
+        Just pName -> contNewParam pName
+
+addMethod :: MName -> MethInfo -> ClassEnv -> ClassEnv
+addMethod name mi env =
+  env{ ceMeths = M.insert name mi $ ceMeths env }
+
+addInvalidMeth :: MName -> ClassEnv -> ClassEnv
+addInvalidMeth m env = env{ ceInvalidMeths = S.insert m $ ceInvalidMeths env }
 
 addLocalEnv :: (CName -> Bool) -> ClassEnv -> ClassDec' CoreP Prev.FF
   -> M ClassEnv
-addLocalEnv isDefined amb (_ :<< c) = foldlM go amb (clFeatures c)
+addLocalEnv isDef amb ((Prev.FF cName) :<\ c) = foldlM go amb (clFeatures c)
   where
     go :: ClassEnv -> Syntax CoreP Prev.FF FeatureS -> M ClassEnv
     go acc (_ :<< AttrF{..}) = do
       let
-        (nameLoc     :\< IdF s) = aName
+        (nameLoc             :\< IdF s)    = aName
         ((tyLoc, Prev.FF ts) :<< TyF tstr) = aTy
-      case attrName s of
+      case varName s of
         Nothing -> bad nameLoc FAttrIllegalName $> acc
         Just n
           | attrExists n amb    -> bad nameLoc (FAttrRedefInh n) $> acc
@@ -83,12 +168,29 @@ addLocalEnv isDefined amb (_ :<< c) = foldlM go amb (clFeatures c)
             pure (addAttr n Nothing acc)
           | otherwise           -> pure (addAttr n (Just ts) acc)
     go acc (_ :<< MethodF{..}) = do
-      -- TODO
-      pure acc
+      let
+        (nameLoc :\< MeF (Name -> (m :: MName))) = meName
+        ((locRet, Prev.FF ret) :<< _) = meRet
+        accInvalid = pure $ addInvalidMeth m acc
+      case getMethInfo m acc of
+        _
+          | invalidMethExists m acc -> bad nameLoc (FMethRedef m) $> acc
+        Nothing ->
+          checkParams isDef cName m meParams Nothing >>= \case
+            (_, Just (fmap snd -> tys)) ->
+              pure (addMethod m (MethInfo ret tys cName) acc)
+            _ -> accInvalid
+        Just mi
+          | miOrigin mi == cName -> bad nameLoc (FMethRedef m) $> acc
+          | otherwise ->
+            mkOverload isDef cName (L nameLoc m) meParams (L locRet ret) mi >>=
+              \case
+                Just ovl -> pure (addMethod m ovl acc)
+                Nothing  -> accInvalid
     isDefined' t = case t of
       SelfType -> True
-      CTy n    -> isDefined (Name n)
-    bad = emitErrIn c
+      CTy n    -> isDef (Name n)
+    bad = emitErr cName
 
 transferAnn :: ClassEnv -> Syntax CoreP Prev.FF ClassS -> Syntax CoreP FF ClassS
 transferAnn env = hcataAnn' go
@@ -104,10 +206,11 @@ type TreeCoalgM m b a = (b -> m (a, [b]))
 populateFeaturesCoalg
   :: (CName -> Bool)
   -> TreeCoalgM M (ClassEnv, Tree (ClassDec' CoreP Prev.FF)) ClassDec
-populateFeaturesCoalg isDef (re, Node r xs) =
-  (transferAnn re r,) <$> traverse go xs
+populateFeaturesCoalg isDef (re, Node r@(Prev.FF name :<\ _) xs) =
+  (transferAnn re{ ceName = name } r,) <$> traverse go xs
   where
-    go n@(Node x _) = (, n) <$> addLocalEnv isDef re x
+    go n@(Node x _) =
+      (, n) <$> addLocalEnv isDef re{ ceInvalidMeths = mempty } x
 
 resolveFeatures :: (CName -> Bool) -> Hier' CoreP Prev.FF
   -> ([Err], Hier' CoreP FF)

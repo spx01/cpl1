@@ -4,6 +4,7 @@ module ErrPrinter
   where
 
 import Common
+import Data.Char ( toUpper )
 
 uw :: [String] -> String
 uw = unwords
@@ -40,13 +41,29 @@ printClassPassErr (L l e) = errLoc l . ("Semantic error: " ++) $
 ns :: Name k -> String
 ns = unName
 
+capi :: String -> String
+capi [] = []
+capi (c : cs) = toUpper c : cs
+
 printFeaturePassErr :: Located (CName, FeaturePassError) -> String
-printFeaturePassErr (L l (Name c, e)) =
-  errLoc l . ("Semantic error: " ++) . uw . (pref :) $
+printFeaturePassErr (L l (c, e)) =
+  errLoc l . ("Semantic error: " ++) . capi . uw $
   case e of
-    FAttrRedef a     -> ["redefines attribute", ns a]
-    FAttrRedefInh a  -> ["redefines inherited attribute", ns a]
-    FAttrIllegalName -> ["has attribute with illegal name self"]
-    FAttrTyUndef a t -> ["has attribute", ns a, "with undefined type", ns t]
+    FAttrRedef a        -> [cl c, "redefines attribute", ns a]
+    FAttrRedefInh a     -> [cl c, "redefines inherited attribute", ns a]
+    FAttrIllegalName    -> [cl c, "has attribute with illegal name self"]
+    FAttrTyUndef a t    -> [cl c, "has attribute", ns a, "with undefined type", ns t]
+    FOvlArityMis m      -> [cl c, "overrides", me m, "with different number of formal parameters"]
+    FOvlRetMis m t0 t1  -> [cl c, "overrides", me m, "but changes return type from", tss t0, "to", tss t1]
+    FParamIllegalName m -> [me m, "of", cl c, "has formal parameter with illegal name self"]
+    FParamTyIllegal m p -> [me m, "of", cl c, "has", fp p, "with illegal type SELF_TYPE"]
+    FOvlParamMis m p t0 t1 -> [cl c, "overrides", me m, "but changes type of", fp p, "from", ns t0, "to", ns t1]
+    FMethRedef m           -> [cl c, "redefines", me m]
+    FParamRedef m p        -> [me m, "of", cl c, "redefines", fp p]
+    FParamTyUndef m p t    -> [me m, "of", cl c, "has", fp p, "with undefined type", ns t]
   where
-    pref = uw ["Class", c]
+    cl  c' = uw ["class",  ns c']
+    me  m  = uw ["method", ns m]
+    fp  p  = uw ["formal parameter", ns p]
+    tss SelfType = "SELF_TYPE"
+    tss (CTy s)  = s

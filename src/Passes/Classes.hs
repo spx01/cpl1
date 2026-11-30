@@ -29,7 +29,7 @@ type M = Writer [Err]
 emitErr :: Loc -> ClassPassError -> M ()
 emitErr l e = tell [L l e]
 
-type F s = If (s == TyS) TySym ()
+type F s = If (s == TyS) TySym (If (s == ClassS) CName ())
 
 newtype FF s = FF (F s)
 
@@ -118,7 +118,13 @@ resolveClasses (_ :<< ProgF cs) = case runWriter act of
       -> AnnU Loc (SyntaxF p) FF s
     alg l _ x = case sortOf x %== STyS of
       STrue  -> case x of TyF s -> (l, FF (parseTySym s)) :<< TyF s
-      SFalse -> (l, FF ()) :<< x
+      SFalse -> case sortOf x %== SClassS of
+        STrue -> case x of
+          ClassF{..} ->
+            case clName of
+              _ :<< TyF s ->
+                (l, FF (Name s)) :<< ClassF clName clParent clFeatures
+        SFalse -> (l, FF ()) :<< x
     cs' = toList (hcataAnn' alg <$> cs)
     act = do
       (names, es) <- discoverNames cs'
