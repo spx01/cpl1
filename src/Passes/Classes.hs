@@ -129,7 +129,7 @@ resolveClasses (_ :<< ProgF cs) = case runWriter act of
               _ :<< TyF s ->
                 (l, FF (Name s)) :<< ClassF clName clParent clFeatures
         SFalse -> (l, FF ()) :<< x
-    cs' = toList (hcataAnn' alg <$> cs)
+    cs' = toList (hcata' alg <$> cs)
     act = do
       (names, es) <- discoverNames cs'
       parents     <- resolveEdges names es

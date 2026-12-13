@@ -222,7 +222,7 @@ addLocalEnv isDef amb ((Prev.FF cName) :<\ c) = foldlM go amb (clFeatures c)
     bad = emitErr cName
 
 transferAnn :: ClassEnv -> Syntax CoreP Prev.FF ClassS -> Syntax CoreP FF ClassS
-transferAnn env = hcataAnn' go
+transferAnn env = hcata' go
   where
     go :: Loc -> Prev.FF s -> PeelAnn (Syntax CoreP FF s) -> Syntax CoreP FF s
     go l (Prev.FF a) x = case sortOf x %== SClassS of

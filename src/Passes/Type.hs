@@ -282,7 +282,7 @@ annotateScopes parents h = fl $ fmap (fl . fmap go . snd) h
     go x = (errs, res)
       where
         res = hana (scopeCoalg g) $ Pair (Const ([], emptyEnv)) x
-        errs = getConst $ hcataAnn' collect res
+        errs = getConst $ hcata' collect res
           where
             collect (_, (es, _)) _ x =
               Const $ es ++ hfoldr (\(Const es') acc -> es' ++ acc) [] x

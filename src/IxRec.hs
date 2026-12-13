@@ -50,21 +50,21 @@ hmap f = runIdentity . htraverse (Identity . f)
 hfoldr :: (HTraversable f) => (forall s. r s -> a -> a) -> a -> f r s -> a
 hfoldr f a0 = (`appEndo` a0) . getConst . htraverse (Const . Endo . f)
 
-hcataAnn :: (HTraversable f)
+hcata :: (HTraversable f)
   => (forall s. a s -> f r s -> r s) -> Ann f a s -> r s
-hcataAnn alg (a :< f) = alg a $ hmap (hcataAnn alg) f
+hcata alg (a :< f) = alg a $ hmap (hcata alg) f
 
-hcataAnnM :: (HTraversable f, Monad m)
+hcataM :: (HTraversable f, Monad m)
   => (forall s. a s -> f r s -> m (r s)) -> Ann f a s -> m (r s)
-hcataAnnM alg (a :< f) = htraverse (hcataAnnM alg) f >>= alg a
+hcataM alg (a :< f) = htraverse (hcataM alg) f >>= alg a
 
-hcataAnn'M :: (HTraversable f, Monad m)
+hcata'M :: (HTraversable f, Monad m)
   => (forall s. u -> a s -> f r s -> m (r s)) -> AnnU u f a s -> m (r s)
-hcataAnn'M alg ((u, a) :<< f) = htraverse (hcataAnn'M alg) f >>= alg u a
+hcata'M alg ((u, a) :<< f) = htraverse (hcata'M alg) f >>= alg u a
 
-hcataAnn' :: (HTraversable f)
+hcata' :: (HTraversable f)
   => (forall s. u -> a s -> f r s -> r s) -> AnnU u f a s -> r s
-hcataAnn' alg ((u, a) :<< f) = alg u a $ hmap (hcataAnn' alg) f
+hcata' alg ((u, a) :<< f) = alg u a $ hmap (hcata' alg) f
 
 newtype StripAnn f a s = StripAnn (Ann f a s)
 
@@ -97,3 +97,8 @@ reannM f (a :< n) = do
 hana :: (HTraversable f)
   => (forall s. r s -> AnnF f a r s) -> r s -> Ann f a s
 hana coalg r = case coalg r of a :<: x -> a :< hmap (hana coalg) x
+
+hanaM :: (HTraversable f, Monad m)
+  => (forall s. r s -> m (AnnF f a r s)) -> r s -> m (Ann f a s)
+hanaM coalg r = coalg r >>=
+  \case a :<: x -> (a :<) <$> htraverse (hanaM coalg) x

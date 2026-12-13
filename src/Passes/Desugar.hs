@@ -9,7 +9,7 @@ import Data.List.NonEmpty
 desugar' :: forall a.
   (a ExprS -> a ExprS) -> (a ExprS -> Ann (SyntaxF CoreP) a ExprS)
   -> Ann (SyntaxF SurfP) a ProgS -> Ann (SyntaxF CoreP) a ProgS
-desugar' itLetAnn self = hcataAnn alg
+desugar' itLetAnn self = hcata alg
   where
     alg :: forall s.
       a s -> SyntaxF SurfP (Ann (SyntaxF CoreP) a) s -> Ann (SyntaxF CoreP) a s
