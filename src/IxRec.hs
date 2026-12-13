@@ -9,10 +9,21 @@ import Data.Functor.Const
 type Ann :: ((k -> Type) -> k -> Type) -> (k -> Type) -> k -> Type
 data Ann f a s = a s :< f (Ann f a) s
 
-type family HBase x where
-  HBase (Ann f a s) = f (Ann f a) s
+data AnnF f a r s = a s :<: f r s
 
-type AnnU u f a s = Ann f (Product (Const u) a) s
+type family PeelAnn x where
+  PeelAnn (Ann f a s) = f (Ann f a) s
+
+type family GetAnn x where
+  GetAnn (Ann f a) = a
+
+type family HBase x where
+  HBase (Ann f a) = AnnF f a
+
+type (~>) a b = forall ix. a ix -> b ix
+type HKleisli m a b = forall ix. a ix -> m (b ix)
+
+type AnnU u f a = Ann f (Product (Const u) a)
 
 {-# COMPLETE (:<<) #-}
 pattern (:<<) :: (u, a s) -> f (Ann f (Product (Const u) a)) s -> AnnU u f a s
@@ -32,7 +43,7 @@ class HTraversable f where
   htraverse :: (Applicative m)
     => (forall s. r s -> m (r' s)) -> f r s -> m (f r' s)
 
-hmap :: (HTraversable f) => (forall s. r s -> r' s) -> f r s -> f r' s
+hmap :: (HTraversable f) => (r ~> r') -> f r ~> f r'
 hmap f c = runIdentity $ htraverse (Identity . f) c
 
 hcataAnn :: (HTraversable f)
@@ -70,3 +81,7 @@ reannM f (a :< n) = do
   n' <- htraverse (reannM f) n
   b  <- f n' a
   pure (b :< n')
+
+hana :: (HTraversable f)
+  => (forall s. r s -> AnnF f a r s) -> r s -> Ann f a s
+hana coalg r = case coalg r of a :<: x -> a :< hmap (hana coalg) x

@@ -80,14 +80,21 @@ data FeaturePassError
   | FAttrRedefInh VName
   | FAttrIllegalName
   | FAttrTyUndef VName CName
-  | FOvlArityMis MName
-  | FOvlRetMis MName TySym TySym
+  | FOvrArityMis MName
+  | FOvrRetMis MName TySym TySym
   | FParamIllegalName MName
   | FParamTyIllegal MName VName
-  | FOvlParamMis MName VName CName CName
+  | FOvrParamMis MName VName CName CName
   | FMethRedef MName
   | FParamRedef MName VName
   | FParamTyUndef MName VName CName
+
+data TypePassError
+  = TLetTyUndef VName CName
+  | TLetIllegalName
+  | TBranchTyUndef VName CName
+  | TBranchIllegalName
+  | TBranchTyIllegal
 
 data TySym = SelfType | CTy String
   deriving (Eq, Ord)

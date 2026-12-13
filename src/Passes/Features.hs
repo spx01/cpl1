@@ -20,12 +20,13 @@ import Data.Set ( Set )
 import Data.Set qualified as S
 import Control.Monad
 import Control.Arrow
+import Data.Monoid ( Endo(..) )
 
 type Err = Located (CName, FeaturePassError)
-type M = Writer [Err]
+type M = Writer (Endo [Err])
 
 emitErr :: CName -> Loc -> FeaturePassError -> M ()
-emitErr c l e = tell [L l (c, e)]
+emitErr c l e = tell . Endo $ (L l (c, e) :)
 
 type F s =
   If (s == TyS) TySym
@@ -68,17 +69,19 @@ defaultEnv pp = ClassEnv mempty mempty (builtinMeths pp) mempty name
   where
     name = Name $ case pp of { PObject -> "Object"; PIO -> "IO" }
     builtinMeths = (M.fromList .) $ \case
-      PObject ->
-        [ mkObj "abort"     [] $ CTy "Object"
-        , mkObj "type_name" [] $ CTy "String"
-        , mkObj "copy"      []   SelfType
-        ]
-      PIO ->
-        [ mkIO "out_string" ["String"] SelfType
-        , mkIO "out_int"    ["Int"]    SelfType
-        , mkIO "in_string"  []       $ CTy "String"
-        , mkIO "in_int"     []       $ CTy "Int"
-        ]
+      PObject -> objMeths
+      PIO     -> objMeths ++ ioMeths
+    objMeths =
+      [ mkObj "abort"     [] $ CTy "Object"
+      , mkObj "type_name" [] $ CTy "String"
+      , mkObj "copy"      []   SelfType
+      ]
+    ioMeths =
+      [ mkIO "out_string" ["String"] SelfType
+      , mkIO "out_int"    ["Int"]    SelfType
+      , mkIO "in_string"  []       $ CTy "String"
+      , mkIO "in_int"     []       $ CTy "Int"
+      ]
     mk o m ps ret = (Name m, MethInfo ret (Name <$> ps) (Name o))
     mkObj = mk "Object"
     mkIO = mk "IO"
@@ -107,14 +110,14 @@ mkOverload isDef c (L locM m) ps (L locRet ret) cand = do
     tys0 = miParamTys cand
     ret0 = miRet cand
   let
-    w1 = execWriter $ do
-      when (length ps /= length tys0) $ emitErr c locM (FOvlArityMis m)
-  tell w1
+    w1 = (`appEndo` []) . execWriter $ do
+      when (length ps /= length tys0) $ emitErr c locM (FOvrArityMis m)
+  tell . Endo $ (w1 ++)
   (_, paramsOk) <- checkParams isDef c m ps (Just tys0)
   let
-    w2 = execWriter $ do
-      when (ret /= ret0) $ emitErr c locRet (FOvlRetMis m ret0 ret)
-  tell w2
+    w2 = (`appEndo` []) . execWriter $ do
+      when (ret /= ret0) $ emitErr c locRet (FOvrRetMis m ret0 ret)
+  tell . Endo $ (w2 ++)
   case paramsOk of
     Just _ | null (w1 ++ w2) -> pure . Just $ cand{ miOrigin = c }
     _ -> pure Nothing
@@ -122,10 +125,10 @@ mkOverload isDef c (L locM m) ps (L locRet ret) cand = do
 checkParams
   :: (CName -> Bool) -> CName -> MName -> [Syntax CoreP Prev.FF ParamS]
   -> Maybe [CName] -> M (Set VName, Maybe [(VName, CName)])
-checkParams isDef c m ps ovls =
+checkParams isDef c m ps ovrs =
     fmap (second (fmap reverse)) $
       foldlM go (mempty, Just []) $
-        zip ps (maybe (ps $> Nothing) ((++ repeat Nothing) . fmap Just) ovls)
+        zip ps (maybe (ps $> Nothing) ((++ repeat Nothing) . fmap Just) ovrs)
   where
     go :: (Set VName, Maybe [(VName, CName)])
       -> (Syntax CoreP Prev.FF ParamS, Maybe CName)
@@ -146,7 +149,7 @@ checkParams isDef c m ps ovls =
                     emitErr c locTy (FParamTyUndef m pName ty)
                     pure (paramDefs', Nothing)
                   | Just ty0 <- mty0, ty0 /= ty -> do
-                    emitErr c locTy (FOvlParamMis m pName ty0 ty)
+                    emitErr c locTy (FOvrParamMis m pName ty0 ty)
                     pure (paramDefs', Nothing)
                   | otherwise -> pure (paramDefs', ((pName, ty) :) <$> acc)
       case varName ns of
@@ -169,7 +172,7 @@ addLocalEnv :: (CName -> Bool) -> ClassEnv -> ClassDec' CoreP Prev.FF
 addLocalEnv isDef amb ((Prev.FF cName) :<\ c) = foldlM go amb (clFeatures c)
   where
     go :: ClassEnv -> Syntax CoreP Prev.FF FeatureS -> M ClassEnv
-    go acc (_ :<< AttrF{..}) = do
+    go acc (_ :<< FeatAttrF (_ :<< AttrF{..})) = do
       let
         (nameLoc             :\< IdF s)    = aName
         ((tyLoc, Prev.FF ts) :<< TyF tstr) = aTy
@@ -182,7 +185,7 @@ addLocalEnv isDef amb ((Prev.FF cName) :<\ c) = foldlM go amb (clFeatures c)
             bad tyLoc (FAttrTyUndef n (Name tstr))
             pure (addAttr n Nothing acc)
           | otherwise           -> pure (addAttr n (Just ts) acc)
-    go acc (_ :<< MethodF{..}) = do
+    go acc (_ :<< FeatMethF (_ :<< MethodF{..})) = do
       let
         (nameLoc :\< MeF (Name -> (m :: MName))) = meName
         ((locRet, Prev.FF ret) :<< _) = meRet
@@ -210,13 +213,13 @@ addLocalEnv isDef amb ((Prev.FF cName) :<\ c) = foldlM go amb (clFeatures c)
 transferAnn :: ClassEnv -> Syntax CoreP Prev.FF ClassS -> Syntax CoreP FF ClassS
 transferAnn env = hcataAnn' go
   where
-    go :: Loc -> Prev.FF s -> HBase (Syntax CoreP FF s) -> Syntax CoreP FF s
+    go :: Loc -> Prev.FF s -> PeelAnn (Syntax CoreP FF s) -> Syntax CoreP FF s
     go l (Prev.FF a) x = case sortOf x %== SClassS of
       SFalse -> (l, FF a) :<< x
       STrue  -> case sortOf x of
         SClassS -> (l, FF env) :<< x
 
-type TreeCoalgM m b a = (b -> m (a, [b]))
+type TreeCoalgM m b a = b -> m (a, [b])
 
 populateFeaturesCoalg
   :: (CName -> Bool)
@@ -230,4 +233,4 @@ populateFeaturesCoalg isDef (re, Node r@(Prev.FF name :<\ _) xs) =
 resolveFeatures :: (CName -> Bool) -> Hier' CoreP Prev.FF
   -> ([Err], Hier' CoreP FF)
 resolveFeatures isDef h = case runWriter (populateFeatures isDef h) of
-  (h', es) -> (es, h')
+  (h', (`appEndo` []) -> es) -> (es, h')

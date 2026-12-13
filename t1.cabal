@@ -32,6 +32,7 @@ executable t1
       Passes.Classes
       Passes.Desugar
       Passes.Features
+      Passes.Type
       RowRec
       Scratch.ASTExperiment
       Scratch.Lexer
@@ -74,9 +75,12 @@ executable t1
     , filepath
     , free
     , generic-lens
+    , generic-optics
     , hashable
     , http-conduit
     , mtl
+    , optics
+    , optics-core
     , pretty-show
     , prettyprinter
     , prettyprinter-ansi-terminal

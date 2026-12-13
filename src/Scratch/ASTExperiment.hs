@@ -106,6 +106,7 @@ data Let r    = Let (r "binder") (r "expr")
 data Var r    = Var (r "oid")
 data Formal r = Formal (r "oid") (r "tid")
 
+-- type SyntaxSig :: Type
 type SyntaxSig
   =  "prog"    .== ("prog"   .== Prog)
   .+ "class"   .== ("class"  .== Class)

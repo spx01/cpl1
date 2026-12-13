@@ -102,7 +102,7 @@ hierGraphWith rows h = V.Obj
 
 {-
 >>> let Just x = (snd (resolveClasses (desugar (parse p3)))) in (putHier "p3" . gsHier) x
-/Users/spx/cpl/t1/src/Scratch/Playground.hs:101:6: warning: [GHC-62161] [-Wincomplete-uni-patterns]
+/Users/spx/cpl/t1/src/Scratch/Playground.hs:103:6: warning: [GHC-62161] [-Wincomplete-uni-patterns]
     Pattern match(es) are non-exhaustive
     In a pattern binding:
         Patterns of type ‘Maybe (GlobalScope CoreP)’ not matched: Nothing

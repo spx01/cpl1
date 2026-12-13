@@ -14,7 +14,7 @@ import Data.Eq.Singletons
 import Data.Bool.Singletons
 import Data.Singletons.Decide ()
 
-$(singletons [d| data Sort = ProgS | ClassS | BindS | FeatureS | ParamS | BranchS | ExprS | IdS | TyS | MeS deriving (Eq) |])
+$(singletons [d| data Sort = ProgS | ClassS | BindS | FeatureS | ParamS | BranchS | ExprS | IdS | TyS | MeS | MethodS | AttrS deriving (Eq) |])
 
 data Phase = SurfP | CoreP
 
@@ -36,17 +36,20 @@ data SyntaxF (p :: Phase) (r :: Sort -> Type) (s :: Sort) where
     , clFeatures :: [r FeatureS] }
     -> SyntaxF p r ClassS
 
+  FeatAttrF :: r AttrS -> SyntaxF p r FeatureS
+  FeatMethF :: r MethodS -> SyntaxF p r FeatureS
+
   AttrF ::
     { aName :: r IdS
     , aTy   :: r TyS
     , aInit :: Maybe (r ExprS)
-    } -> SyntaxF p r FeatureS
+    } -> SyntaxF p r AttrS
   MethodF ::
     { meName   :: r MeS
     , meParams :: [r ParamS]
     , meRet    :: r TyS
     , meBody   :: r ExprS
-    } -> SyntaxF p r FeatureS
+    } -> SyntaxF p r MethodS
   ParamF ::
     { paName :: r IdS
     , paTy   :: r TyS
@@ -116,7 +119,7 @@ type family Inv a where
   Inv ()   = Void
   Inv Void = ()
 
-type Syntax p a s = AnnU Loc (SyntaxF p) a s
+type Syntax p a = AnnU Loc (SyntaxF p) a
 
 sortOf :: SyntaxF p r s -> SSort s
 sortOf = \case
@@ -125,8 +128,10 @@ sortOf = \case
   MeF{} -> SMeS
   ProgF{} -> SProgS
   ClassF{} -> SClassS
-  AttrF{} -> SFeatureS
-  MethodF{} -> SFeatureS
+  FeatAttrF{} -> SFeatureS
+  FeatMethF{} -> SFeatureS
+  AttrF{} -> SAttrS
+  MethodF{} -> SMethodS
   ParamF{} -> SParamS
   BindF{} -> SBindS
   BranchF{} -> SBranchS
@@ -157,6 +162,8 @@ instance HTraversable (SyntaxF p) where
   htraverse _ (MeF a1) = pure (MeF a1)
   htraverse f (ProgF cs) = ProgF <$> traverse f cs
   htraverse f ClassF{..} = ClassF <$> f clName <*> traverse f clParent <*> traverse f clFeatures
+  htraverse f (FeatAttrF a1) = FeatAttrF <$> f a1
+  htraverse f (FeatMethF a1) = FeatMethF <$> f a1
   htraverse f AttrF{..} = AttrF <$> f aName <*> f aTy <*> traverse f aInit
   htraverse f MethodF{..} = MethodF <$> f meName <*> traverse f meParams <*> f meRet <*> f meBody
   htraverse f BindF{..} = BindF <$> f biName <*> f biTy <*> traverse f biInit

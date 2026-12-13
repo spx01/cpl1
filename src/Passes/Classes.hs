@@ -1,4 +1,5 @@
 {-# LANGUAGE TypeFamilies, RecordWildCards #-}
+{-# LANGUAGE ViewPatterns #-}
 module Passes.Classes
   ( resolveClasses
   , GlobalScope(..)
@@ -22,12 +23,13 @@ import Data.Bool.Singletons
 import Data.Eq.Singletons
 import Data.Functor.Product
 import Data.Tree
+import Data.Monoid ( Endo(..) )
 
 type Err = Located ClassPassError
-type M = Writer [Err]
+type M = Writer (Endo [Err])
 
 emitErr :: Loc -> ClassPassError -> M ()
-emitErr l e = tell [L l e]
+emitErr l e = tell . Endo $ (L l e :)
 
 type F s = If (s == TyS) TySym (If (s == ClassS) CName ())
 
@@ -105,7 +107,7 @@ resolveCycles m = mapM_ go
 resolveClasses :: forall p.
   Syntax p (Const ()) ProgS -> ([Err], Maybe (GlobalScope p))
 resolveClasses (_ :<< ProgF cs) = case runWriter act of
-  (parents, errs) -> (errs,) $
+  (parents, (`appEndo` []) -> errs) -> (errs,) $
     if not (null errs)
       then Nothing
       else Just $

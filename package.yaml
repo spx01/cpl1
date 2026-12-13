@@ -41,6 +41,9 @@ dependencies:
 - bytestring
 - th-abstraction
 - template-haskell
+- optics
+- generic-optics
+- optics-core
 
 ghc-options:
 - -Wall
