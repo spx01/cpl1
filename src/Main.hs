@@ -14,6 +14,7 @@ import Legacy qualified
 import Passes.Desugar qualified as Pass
 import Passes.Classes qualified as Pass
 import Passes.Features qualified as Pass
+import Passes.Type qualified as Pass
 import ErrPrinter
 
 getFilePath :: IO FilePath
@@ -83,10 +84,20 @@ part2 = do
         ([], Just scope) -> pure scope
         (es, _)          -> throwError $ unlines (printClassPassErr <$> es)
 
-      _ <- case Pass.resolveFeatures (`Pass.classExists` gs) (Pass.gsHier gs) of
-        ([], h) -> pure h
-        (es, _) -> throwError $ unlines (printFeaturePassErr <$> es)
-      pure ""
+      let
+        (featErrs, featH) =
+          case Pass.resolveFeatures (`Pass.classExists` gs) (Pass.gsHier gs) of
+            ([], h) -> ([], h)
+            (es, h) -> (printFeaturePassErr <$> es, h)
+        (typeErrs, _) =
+          case Pass.annotateScopes (Pass.gsParents gs) featH of
+            (es, h) -> (printTypePassErr <$> es, h)
+
+        allErrs = featErrs ++ typeErrs
+
+      if null allErrs
+        then pure ""
+        else throwError $ unlines allErrs
       where
         lexParams = L.defaultParams{ L.pFileName = filename }
         halt = (++ "Compilation halted")

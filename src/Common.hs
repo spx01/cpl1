@@ -88,13 +88,14 @@ data FeaturePassError
   | FMethRedef MName
   | FParamRedef MName VName
   | FParamTyUndef MName VName CName
+  | FMethRetUndef MName CName
 
 data TypePassError
   = TLetTyUndef VName CName
   | TLetIllegalName
   | TBranchTyUndef VName CName
   | TBranchIllegalName
-  | TBranchTyIllegal
+  | TBranchTyIllegal VName
 
 data TySym = SelfType | CTy String
   deriving (Eq, Ord)

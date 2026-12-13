@@ -1,6 +1,6 @@
 {-# LANGUAGE RecordWildCards #-}
 module ErrPrinter
-  ( errLoc, printParseErr, printClassPassErr, printFeaturePassErr )
+  ( errLoc, printParseErr, printClassPassErr, printFeaturePassErr, printTypePassErr )
   where
 
 import Common
@@ -61,9 +61,19 @@ printFeaturePassErr (L l (c, e)) =
     FMethRedef m           -> [cl c, "redefines", me m]
     FParamRedef m p        -> [me m, "of", cl c, "redefines", fp p]
     FParamTyUndef m p t    -> [me m, "of", cl c, "has", fp p, "with undefined type", ns t]
+    FMethRetUndef m t      -> [me m, "of", cl c, "has undefined return type", ns t]
   where
     cl  c' = uw ["class",  ns c']
     me  m  = uw ["method", ns m]
     fp  p  = uw ["formal parameter", ns p]
     tss SelfType = "SELF_TYPE"
     tss (CTy s)  = s
+
+printTypePassErr :: Located TypePassError -> String
+printTypePassErr (L l e) = errLoc l . ("Semantic error: " ++) . uw $
+  case e of
+    TLetTyUndef v c    -> ["Let variable", ns v, "has undefined type", ns c]
+    TLetIllegalName    -> ["Let variable has illegal name self"]
+    TBranchTyUndef v c -> ["Case variable", ns v, "has undefined type", ns c]
+    TBranchIllegalName -> ["Case variable has illegal name self"]
+    TBranchTyIllegal v -> ["Case variable", ns v, "has illegal type SELF_TYPE"]

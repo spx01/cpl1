@@ -59,6 +59,10 @@ executable t1
       src
       gen/hs
       vendor/row-types/src
+  default-extensions:
+      OverloadedLabels
+      BlockArguments
+      ViewPatterns
   ghc-options: -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-export-lists -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints -Wno-partial-type-signatures -Wno-missing-export-lists -Wno-name-shadowing
   build-depends:
       aeson

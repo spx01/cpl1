@@ -1,11 +1,12 @@
-{-# LANGUAGE TypeFamilies, RecordWildCards #-}
+{-# LANGUAGE TypeFamilies, RecordWildCards, PartialTypeSignatures #-}
 {-# LANGUAGE ViewPatterns #-}
 module Passes.Classes
   ( resolveClasses
   , GlobalScope(..)
   , Hier', ClassDec'
   , F, FF(..)
-  , classExists ) where
+  , classExists
+  , reflatten ) where
 
 import Data.Map.Strict ( Map )
 import Data.Map.Strict qualified as M
@@ -24,6 +25,7 @@ import Data.Eq.Singletons
 import Data.Functor.Product
 import Data.Tree
 import Data.Monoid ( Endo(..) )
+import Data.Functor.Compose
 
 type Err = Located ClassPassError
 type M = Writer (Endo [Err])
@@ -149,3 +151,18 @@ mkHierUnsafe parents decls =
     primOf = \case { "Object" -> Just PObject; "IO" -> Just PIO; _ -> Nothing }
     kids = M.fromListWith (flip (++))
       [ (parents M.! nameOf d, [d]) | d <- decls ]
+
+alignTo :: (Foldable t1, Ord k, Traversable t2)
+  => (a -> k) -> (b -> k) -> t1 a -> t2 b -> Maybe (t2 a)
+alignTo ka kb ta = traverse \b -> M.lookup (kb b) ma
+  where
+    ma = M.fromList [ (ka a, a) | a <- toList ta ]
+
+reflatten :: Hier' p a -> (b ProgS -> a ProgS) -> Syntax p b ProgS
+  -> Maybe (Syntax p a ProgS)
+reflatten ha fAnn (ann :<< ProgF cs) = (second fAnn ann :<<) . ProgF <$> cs'
+  where
+    ta :: Compose [] Tree _; ta = Compose (snd <$> ha)
+    cs' = alignTo getName getName ta cs
+    getName :: Syntax p a ClassS -> String
+    getName (_ :< c) = let _ :< TyF s = clName c in s

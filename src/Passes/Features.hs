@@ -1,6 +1,6 @@
 {-# LANGUAGE RecordWildCards, ViewPatterns #-}
 module Passes.Features
-  ( resolveFeatures, ClassEnv(..), MethInfo(..), F, FF(..) )
+  ( resolveFeatures, ClassEnv(..), MethInfo(..), F, FF(..), builtinMeths )
   where
 
 import Passes.Classes hiding ( F, FF )
@@ -64,13 +64,11 @@ addAttr :: VName -> Maybe TySym -> ClassEnv -> ClassEnv
 addAttr a Nothing e   = e{ ceInvalidAttrs = a `S.insert` ceInvalidAttrs e }
 addAttr a (Just ts) e = e{ ceValidAttrs = M.insert a ts (ceValidAttrs e) }
 
-defaultEnv :: PrimParent -> ClassEnv
-defaultEnv pp = ClassEnv mempty mempty (builtinMeths pp) mempty name
+builtinMeths :: PrimParent -> Map MName MethInfo
+builtinMeths = (M.fromList .) $ \case
+  PObject -> objMeths
+  PIO     -> objMeths ++ ioMeths
   where
-    name = Name $ case pp of { PObject -> "Object"; PIO -> "IO" }
-    builtinMeths = (M.fromList .) $ \case
-      PObject -> objMeths
-      PIO     -> objMeths ++ ioMeths
     objMeths =
       [ mkObj "abort"     [] $ CTy "Object"
       , mkObj "type_name" [] $ CTy "String"
@@ -85,6 +83,11 @@ defaultEnv pp = ClassEnv mempty mempty (builtinMeths pp) mempty name
     mk o m ps ret = (Name m, MethInfo ret (Name <$> ps) (Name o))
     mkObj = mk "Object"
     mkIO = mk "IO"
+
+defaultEnv :: PrimParent -> ClassEnv
+defaultEnv pp = ClassEnv mempty mempty (builtinMeths pp) mempty name
+  where
+    name = Name $ case pp of { PObject -> "Object"; PIO -> "IO" }
 
 populateFeatures :: (CName -> Bool) -> Hier' CoreP Prev.FF -> M (Hier' CoreP FF)
 populateFeatures isDef = mapM $ \(pp, hier@(Node r _)) -> do
@@ -190,12 +193,19 @@ addLocalEnv isDef amb ((Prev.FF cName) :<\ c) = foldlM go amb (clFeatures c)
         (nameLoc :\< MeF (Name -> (m :: MName))) = meName
         ((locRet, Prev.FF ret) :<< _) = meRet
         accInvalid = pure $ addInvalidMeth m acc
+        badRet = case ret of
+          SelfType -> Nothing
+          CTy r
+            | isDef (Name r) -> Nothing
+            | otherwise      -> Just (Name r :: CName)
       case getMethInfo m acc of
         _
           | invalidMethExists m acc -> bad nameLoc (FMethRedef m) $> acc
-        Nothing ->
-          checkParams isDef cName m meParams Nothing >>= \case
-            (_, Just (fmap snd -> tys)) ->
+        Nothing -> do
+          (_, params) <- checkParams isDef cName m meParams Nothing
+          for_ badRet $ bad locRet . FMethRetUndef m
+          case params of
+            Just (fmap snd -> tys) | null badRet ->
               pure (addMethod m (MethInfo ret tys cName) acc)
             _ -> accInvalid
         Just mi
@@ -205,6 +215,7 @@ addLocalEnv isDef amb ((Prev.FF cName) :<\ c) = foldlM go amb (clFeatures c)
               \case
                 Just ovl -> pure (addMethod m ovl acc)
                 Nothing  -> accInvalid
+          -- Don't check/emit for badRet since the override fails anyways.
     isDefined' t = case t of
       SelfType -> True
       CTy n    -> isDef (Name n)

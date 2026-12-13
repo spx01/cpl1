@@ -5,6 +5,7 @@ import Data.Kind
 import Data.Functor.Identity
 import Data.Functor.Product
 import Data.Functor.Const
+import Data.Monoid ( Endo(..) )
 
 type Ann :: ((k -> Type) -> k -> Type) -> (k -> Type) -> k -> Type
 data Ann f a s = a s :< f (Ann f a) s
@@ -44,11 +45,22 @@ class HTraversable f where
     => (forall s. r s -> m (r' s)) -> f r s -> m (f r' s)
 
 hmap :: (HTraversable f) => (r ~> r') -> f r ~> f r'
-hmap f c = runIdentity $ htraverse (Identity . f) c
+hmap f = runIdentity . htraverse (Identity . f)
+
+hfoldr :: (HTraversable f) => (forall s. r s -> a -> a) -> a -> f r s -> a
+hfoldr f a0 = (`appEndo` a0) . getConst . htraverse (Const . Endo . f)
 
 hcataAnn :: (HTraversable f)
   => (forall s. a s -> f r s -> r s) -> Ann f a s -> r s
 hcataAnn alg (a :< f) = alg a $ hmap (hcataAnn alg) f
+
+hcataAnnM :: (HTraversable f, Monad m)
+  => (forall s. a s -> f r s -> m (r s)) -> Ann f a s -> m (r s)
+hcataAnnM alg (a :< f) = htraverse (hcataAnnM alg) f >>= alg a
+
+hcataAnn'M :: (HTraversable f, Monad m)
+  => (forall s. u -> a s -> f r s -> m (r s)) -> AnnU u f a s -> m (r s)
+hcataAnn'M alg ((u, a) :<< f) = htraverse (hcataAnn'M alg) f >>= alg u a
 
 hcataAnn' :: (HTraversable f)
   => (forall s. u -> a s -> f r s -> r s) -> AnnU u f a s -> r s

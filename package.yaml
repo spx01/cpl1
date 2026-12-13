@@ -60,6 +60,12 @@ ghc-options:
 - -Wno-name-shadowing
 
 language: GHC2024
+
+default-extensions:
+- OverloadedLabels
+- BlockArguments
+- ViewPatterns
+
 executables:
   t1:
     main:                Main.hs
