@@ -21,6 +21,11 @@ type family GetAnn x where
 type family HBase x where
   HBase (Ann f a) = AnnF f a
 
+type HCoalg f r = forall s. r s -> (HBase f) r s
+type HCoalgM m f r = forall s. r s -> m ((HBase f) r s)
+type HAlg f r = forall s. (HBase f) r s -> r s
+type HAlgM m f r = forall s. (HBase f) r s -> m (r s)
+
 type (~>) a b = forall ix. a ix -> b ix
 type HKleisli m a b = forall ix. a ix -> m (b ix)
 
