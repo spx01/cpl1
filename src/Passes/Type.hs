@@ -1,4 +1,4 @@
-{-# LANGUAGE PartialTypeSignatures, NoFieldSelectors, OverloadedLabels, DuplicateRecordFields, PatternSynonyms #-}
+{-# LANGUAGE NoFieldSelectors #-}
 {- HLINT ignore "Evaluate" -}
 module Passes.Type where
 

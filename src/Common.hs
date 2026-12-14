@@ -1,4 +1,3 @@
-{-# LANGUAGE PatternSynonyms #-}
 module Common where
 
 data Loc = Loc

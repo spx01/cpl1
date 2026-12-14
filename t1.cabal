@@ -50,8 +50,15 @@ executable t1
       src
       gen/hs
   default-extensions:
-      OverloadedLabels
       BlockArguments
+      DuplicateRecordFields
+      OverloadedLabels
+      OverloadedStrings
+      PartialTypeSignatures
+      PatternSynonyms
+      QuantifiedConstraints
+      RecordWildCards
+      TypeFamilies
       ViewPatterns
   ghc-options: -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-export-lists -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints -Wno-partial-type-signatures -Wno-missing-export-lists -Wno-name-shadowing
   build-depends:

@@ -1,6 +1,5 @@
-{-# LANGUAGE TypeFamilies, RecordWildCards, QuantifiedConstraints, TemplateHaskell #-}
+{-# LANGUAGE TemplateHaskell, UndecidableInstances #-}
 {-# OPTIONS_GHC -Wno-partial-fields #-}
-{-# LANGUAGE UndecidableInstances #-}
 module SyntaxIx where
 
 import Data.Kind

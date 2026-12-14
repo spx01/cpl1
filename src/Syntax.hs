@@ -1,4 +1,3 @@
-{-# LANGUAGE TypeFamilies, PatternSynonyms #-}
 {-# OPTIONS_GHC -Wno-missing-pattern-synonym-signatures #-}
 module Syntax where
 

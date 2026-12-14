@@ -23,7 +23,7 @@ getFilePath = do
   pure path
 
 isSyntaxError :: String -> Bool
-isSyntaxError = (=~ "Syntax error:")
+isSyntaxError = (=~ ("Syntax error:" :: String))
 
 runInput :: (String -> Bool) -> FilePath -> String -> String
 runInput outPred f inp =

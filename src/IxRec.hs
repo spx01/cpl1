@@ -1,4 +1,3 @@
-{-# LANGUAGE PatternSynonyms, ViewPatterns, QuantifiedConstraints, TypeFamilies #-}
 module IxRec where
 
 import Data.Kind

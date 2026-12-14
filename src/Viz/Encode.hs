@@ -1,6 +1,3 @@
-{-# LANGUAGE RankNTypes, PolyKinds, QuantifiedConstraints, ScopedTypeVariables,
-             OverloadedStrings, LambdaCase, KindSignatures, TypeOperators,
-             StandaloneKindSignatures, DataKinds, GADTs #-}
 -- Author: Claude Opus 5.5
 -- | Generic JSON encoding for 'Ann'-wrapped higher-order functors,
 --   reusing each layer's *derived* Show instance (no Generics/TH needed).

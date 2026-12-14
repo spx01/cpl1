@@ -1,4 +1,4 @@
-{-# LANGUAGE TemplateHaskellQuotes, PatternSynonyms, ViewPatterns #-}
+{-# LANGUAGE TemplateHaskellQuotes #-}
 module TH.Rephase where
 
 import Language.Haskell.TH

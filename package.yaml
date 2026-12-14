@@ -51,8 +51,15 @@ ghc-options:
 language: GHC2024
 
 default-extensions:
-- OverloadedLabels
 - BlockArguments
+- DuplicateRecordFields
+- OverloadedLabels
+- OverloadedStrings
+- PartialTypeSignatures
+- PatternSynonyms
+- QuantifiedConstraints
+- RecordWildCards
+- TypeFamilies
 - ViewPatterns
 
 executables:

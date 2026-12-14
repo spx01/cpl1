@@ -1,5 +1,4 @@
 {
-{-# LANGUAGE RecordWildCards #-}
 module Parser
   ( parseProg
   )

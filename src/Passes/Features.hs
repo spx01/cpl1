@@ -1,4 +1,3 @@
-{-# LANGUAGE RecordWildCards, ViewPatterns #-}
 module Passes.Features
   ( resolveFeatures, ClassEnv(..), MethInfo(..), F, FF(..), builtinMeths )
   where

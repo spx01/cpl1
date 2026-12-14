@@ -1,5 +1,3 @@
-{-# LANGUAGE TypeFamilies, RecordWildCards, PartialTypeSignatures #-}
-{-# LANGUAGE ViewPatterns #-}
 module Passes.Classes
   ( resolveClasses
   , GlobalScope(..)

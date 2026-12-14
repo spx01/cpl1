@@ -1,5 +1,4 @@
 {
-{-# LANGUAGE RecordWildCards, ViewPatterns #-}
 module Lexer
   ( Token(..)
   , TokenClass(..)

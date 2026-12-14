@@ -1,4 +1,3 @@
-{-# LANGUAGE PartialTypeSignatures #-}
 module Passes.Desugar where
 
 import SyntaxIx

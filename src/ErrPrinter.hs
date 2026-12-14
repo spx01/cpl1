@@ -1,4 +1,3 @@
-{-# LANGUAGE RecordWildCards #-}
 module ErrPrinter
   ( errLoc, printParseErr, printClassPassErr, printFeaturePassErr, printTypePassErr )
   where

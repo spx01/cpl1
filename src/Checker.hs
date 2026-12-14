@@ -1,4 +1,3 @@
-{-# LANGUAGE ViewPatterns, OverloadedStrings #-}
 module Checker where
 
 import System.Directory

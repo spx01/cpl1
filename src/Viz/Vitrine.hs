@@ -1,4 +1,3 @@
-{-# LANGUAGE OverloadedStrings, ScopedTypeVariables, LambdaCase #-}
 -- Author: Claude Opus 5.5
 -- | Client for vitrine (~/dev/vitrine), a local inspector with a canvas.
 --

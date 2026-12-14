@@ -5,7 +5,6 @@
 {-# LANGUAGE CPP #-}
 {-# LANGUAGE MagicHash #-}
 {-# LINE 1 "gen/Lexer.x" #-}
-{-# LANGUAGE RecordWildCards, ViewPatterns #-}
 module Lexer
   ( Token(..)
   , TokenClass(..)
@@ -1296,7 +1295,7 @@ alexRightContext IBOX(sc) user__ _ _ input__ =
         -- match when checking the right context, just
         -- the first match will do.
 #endif
-{-# LINE 118 "gen/Lexer.x" #-}
+{-# LINE 117 "gen/Lexer.x" #-}
 ------------------------------------------------------------------------
 -- User State
 ------------------------------------------------------------------------

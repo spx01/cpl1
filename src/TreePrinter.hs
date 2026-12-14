@@ -1,5 +1,3 @@
-{-# LANGUAGE RecordWildCards #-}
-
 module TreePrinter where
 
 import Syntax
