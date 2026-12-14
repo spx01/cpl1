@@ -28,6 +28,7 @@ import Data.Eq.Singletons
 import Data.Bool.Singletons
 import Data.List ( unfoldr )
 import Control.Monad.Reader.Class
+import Data.Functor
 
 type FF' = Prev.FF
 
@@ -168,9 +169,6 @@ emptyEnv = Env
   { self = Name "Object"
   , vars = mempty
   }
-
-objClass :: CName
-objClass = Name "Object"
 
 seedGlobal :: Map CName CName -> Hier' CoreP FF' -> Global
 seedGlobal parents h = Global
@@ -324,6 +322,14 @@ conforms self = \cases
   where
     a `sub` b = (b `elem`) <$> ancestors a
 
+tyNonErr :: Ty -> Maybe (Maybe CName)
+tyNonErr TErr   = Nothing
+tyNonErr TSelf  = Just Nothing
+tyNonErr (TC c) = Just (Just c)
+
+notConforms :: _ => CName -> Ty -> Ty -> m (Maybe (Maybe CName))
+notConforms self a b = conforms self a b <&> \ok -> guard (not ok) *> tyNonErr a
+
 lub :: _ => CName -> Ty -> Ty -> m Ty
 lub self = \cases
   TErr _        -> pure TErr
@@ -338,19 +344,28 @@ lub self = \cases
       ancB <- ancestors b
       pure $ TC . fromMaybe objClass $ find (`elem` ancA) ancB
 
-intClass, stringClass, boolClass :: CName
-intClass    = Name "Int"
-stringClass = Name "String"
-boolClass   = Name "Bool"
+objClass, intClass, stringClass, boolClass :: CName
+(objClass, intClass, stringClass, boolClass) =
+  ("Object", "Int", "String", "Bool") & each %~ Name
+
+objTy, intTy, stringTy, boolTy :: Ty
+(objTy, intTy, stringTy, boolTy) =
+  (objClass, intClass, stringClass, boolClass) & each %~ TC
+
+typeOf :: ScopedSyntax FF ExprS -> Ty
+typeOf (FF ty :<\ _) = ty
+
+loc :: ScopedSyntax FF s -> Loc
+loc ((l, _) :\< _) = l
 
 typeAlg :: HAlgM M (ScopedSyntax FF') (ScopedSyntax FF)
 typeAlg (a :<: n) = do
   ann' <- case sortOf n %== SExprS of
     SFalse -> pure $ FF ann
     STrue  -> case n of
-      IntLitF{}         -> pure . FF . TC $ intClass
-      StrLitF{}         -> pure . FF . TC $ stringClass
-      BoolLitF{}        -> pure . FF . TC $ boolClass
+      IntLitF{}  -> pure . FF . TC $ intClass
+      StrLitF{}  -> pure . FF . TC $ stringClass
+      BoolLitF{} -> pure . FF . TC $ boolClass
       VarF ((iloc, _) :\< IdF s) -> do
         let ss = checkNotSelf s
         FF <$> case ss of
@@ -358,11 +373,20 @@ typeAlg (a :<: n) = do
           Just vn -> case env ^. #vars % at vn of
             Nothing -> emitErr (L iloc $ TUndefId vn) >> pure TErr
             Just t  -> pure t
+      NegF e  -> checkArithInt AriNeg e $> FF intTy
+      Arith2F o l r -> do
+        let
+          op = case o of
+            OpAdd -> AriAdd
+            OpSub -> AriSub
+            OpMul -> AriMul
+            OpDiv -> AriDiv
+        void $ checkArithInt op l
+        void $ checkArithInt op r
+        pure (FF intTy)
       NewF{}      -> pure . FF $ TErr
       IsVoidF{}   -> pure . FF $ TErr
       NotF{}      -> pure . FF $ TErr
-      NegF{}      -> pure . FF $ TErr
-      Arith2F{}   -> pure . FF $ TErr
       CmpF{}      -> pure . FF $ TErr
       EqF{}       -> pure . FF $ TErr
       CaseF{}     -> pure . FF $ TErr
@@ -375,3 +399,12 @@ typeAlg (a :<: n) = do
   pure ((u, ann') :<< n)
   where
     Pair (Const u@(_, env)) (FF' ann) = a
+    con    = conforms @M (env ^. #self)
+    notCon = notConforms @M (env ^. #self)
+    badAt node = emitErr . L (loc node)
+    checkArithInt :: AriOperator -> ScopedSyntax FF ExprS -> M Ty
+    checkArithInt o e = notCon (typeOf e) intTy >>= \case
+      Nothing -> pure intTy
+      Just x -> do
+        badAt e (TAriTyMis o x)
+        pure TErr

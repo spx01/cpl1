@@ -97,6 +97,15 @@ data TypePassError
   | TBranchIllegalName
   | TBranchTyIllegal VName
   | TUndefId VName
+  | TAriTyMis AriOperator (Maybe CName)
+
+data AriOperator
+  = AriAdd
+  | AriSub
+  | AriMul
+  | AriDiv
+  | AriNeg
+  deriving (Eq)
 
 data TySym = SelfType | CTy String
   deriving (Eq, Ord)
