@@ -72,24 +72,35 @@ printFeaturePassErr (L l (c, e)) =
 printTypePassErr :: Located TypePassError -> String
 printTypePassErr (L l e) = errLoc l . ("Semantic error: " ++) . uw $
   case e of
-    TLetTyUndef v c    -> ["Let variable", ns v, "has undefined type", ns c]
-    TLetIllegalName      -> ["Let variable has illegal name self"]
-    TBranchTyUndef v c   -> ["Case variable", ns v, "has undefined type", ns c]
-    TBranchIllegalName   -> ["Case variable has illegal name self"]
-    TBranchTyIllegal v   -> ["Case variable", ns v, "has illegal type SELF_TYPE"]
-    TUndefId v           -> ["Undefined identifier", ns v]
-    TOpTyMis o t te      -> ["Operand of", ariOp o, "has type", tyOrSelf t, "instead of", ns te]
-    TBadEq l r           -> ["Cannot compare", tyOrSelf l, "with", tyOrSelf r]
-    TAssnSelf            -> ["Cannot assign to self"]
-    TAssnIncompat t te v -> ["Type", tyOrSelf t, "of assigned expression is incompatible with declared type", tyOrSelf te, "of identifier", ns v]
-    TNewTyUndef t        -> ["new is used with undefined type", ns t]
-    TWhileCondTy t       -> ["While condition has type", tyOrSelf t, "instead of Bool"]
-    TIfCondTy t          -> ["If condition has type", tyOrSelf t, "instead of Bool"]
-    TBindInitTy t te v   -> ["Type", tyOrSelf t, "of initialization expression of identifier", ns v, "is incompatible with declared type", tyOrSelf te]
-    TAttrInitTy t te a   -> ["Type", tyOrSelf t, "of initialization expression of attribute", ns a, "is incompatible with declared type", tyOrSelf te]
-    TMethBodyTy t te m   -> ["Type", tyOrSelf t, "of the body of method", ns m, "is incompatible with declared return type", tyOrSelf te]
-
+    TLetTyUndef v c         -> ["Let variable", ns v, "has undefined type", ns c]
+    TLetIllegalName         -> ["Let variable has illegal name self"]
+    TBranchTyUndef v c      -> ["Case variable", ns v, "has undefined type", ns c]
+    TBranchIllegalName      -> ["Case variable has illegal name self"]
+    TBranchTyIllegal v      -> ["Case variable", ns v, "has illegal type SELF_TYPE"]
+    TUndefId v              -> ["Undefined identifier", ns v]
+    TOpTyMis o t te         -> ["Operand of", ariOp o, "has type", tyOrSelf t, "instead of", ns te]
+    TBadEq l r              -> ["Cannot compare", tyOrSelf l, "with", tyOrSelf r]
+    TAssnSelf               -> ["Cannot assign to self"]
+    TAssnIncompat t te v    -> ["Type", tyOrSelf t, "of assigned expression is incompatible with declared type", tyOrSelf te, "of identifier", ns v]
+    TNewTyUndef t           -> ["new is used with undefined type", ns t]
+    TWhileCondTy t          -> ["While condition has type", tyOrSelf t, "instead of Bool"]
+    TIfCondTy t             -> ["If condition has type", tyOrSelf t, "instead of Bool"]
+    TBindInitTy t te v      -> ["Type", tyOrSelf t, "of initialization expression of identifier", ns v, "is incompatible with declared type", tyOrSelf te]
+    TAttrInitTy t te a      -> ["Type", tyOrSelf t, "of initialization expression of attribute", ns a, "is incompatible with declared type", tyOrSelf te]
+    TMethBodyTy t te m      -> ["Type", tyOrSelf t, "of the body of", me m, "is incompatible with declared return type", tyOrSelf te]
+    TMethNArgs c m          -> [me' m, "of", cl c, "is applied to wrong number of arguments"]
+    TMethArgTy ca cp cs m p -> ["In call to", me m, "of", cl' cs, "actual type", tyOrSelf ca, "of", fp p, "is incompatible with declared type", ns cp]
+    TMethUndef c m          -> ["Undefined", me m, "in", cl c]
+    TDispIllegal            -> ["Type of static dispatch cannot be SELF_TYPE"]
+    TDispTyUndef c          -> ["Type", ns c, "of static dispatch is undefined"]
+    TDispNotSub cs cd       -> ["Type", ns cd, "of static dispatch is not a superclass of type", tyOrSelf cs]
   where
+    me  m  = uw ["method", ns m]
+    me'  m = uw ["Method", ns m]
+    cl  c' = uw ["class",  ns c']
+    cl' c' = uw ["class",  ns c' ++ ","]
+    fp  p  = uw ["formal parameter", ns p]
+
     tyOrSelf :: Maybe CName -> String
     tyOrSelf Nothing = "SELF_TYPE"
     tyOrSelf (Just (Name s)) = s

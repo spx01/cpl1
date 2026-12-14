@@ -240,9 +240,9 @@ addParams ps e = do
 addBind :: Syntax CoreP FF' BindS -> Env -> M Env
 addBind (_ :< BindF (idLoc :\< IdF s) t _) e = do
   cu <- checkCUndef' ty
-  when (null ss) $ emitErr (L idLoc TLetIllegalName)
+  when (null ss) $ emitErr idLoc TLetIllegalName
   case cu of
-    Just undefCls -> emitErr (L tyLoc $ TLetTyUndef (Name s) undefCls)
+    Just undefCls -> emitErr tyLoc $ TLetTyUndef (Name s) undefCls
     Nothing       -> pure ()
   pure $ case ss of
     Just ns
@@ -257,12 +257,12 @@ addBind (_ :< BindF (idLoc :\< IdF s) t _) e = do
 addBranch :: Syntax CoreP FF' BranchS -> Env -> M Env
 addBranch (_ :< BranchF (idLoc :\< IdF s) t _) e = do
   cu <- checkCUndef' ty
-  when (null ss) $ emitErr (L idLoc TBranchIllegalName)
+  when (null ss) $ emitErr idLoc TBranchIllegalName
   case cu of
-    Just undefCls -> emitErr (L tyLoc $ TBranchTyUndef (Name s) undefCls)
+    Just undefCls -> emitErr tyLoc $ TBranchTyUndef (Name s) undefCls
     Nothing       -> pure ()
   case ty of
-    SelfType -> emitErr (L tyLoc $ TBranchTyIllegal (Name s))
+    SelfType -> emitErr tyLoc $ TBranchTyIllegal (Name s)
     _ -> pure ()
   pure $ case ss of
     Just ns
@@ -284,16 +284,32 @@ checkCUndef isDef (CTy s)
   | otherwise      = Just (Name s)
 
 checkCUndef' :: (ReadGlobal m) => TySym -> m (Maybe CName)
-checkCUndef' ty = do
-  g <- ask
-  pure $ (`checkCUndef` ty) \t -> has (#classes % ix t) g
+checkCUndef' t = checkC t <&> (^? #_CNo)
+
+checkCDef :: (CName -> Bool) -> TySym -> Maybe (Maybe CName)
+checkCDef isDef = tyNonErr . toTyAnyDefined isDef
+
+checkCDef' :: (ReadGlobal m) => TySym -> m (Maybe (Maybe CName))
+checkCDef' t = checkC t <&> (^? #_CYes)
+
+data ClassPresent
+  = CYes (Maybe CName)
+  | CNo  CName
+  deriving stock Generic
+
+checkC :: (ReadGlobal m) => TySym -> m ClassPresent
+checkC SelfType = pure (CYes Nothing)
+checkC (CTy s) =
+  asks (^? #classes % ix n) <&> maybe (CNo n) (const (CYes (Just n)))
+  where
+    n = Name s
 
 runM :: Global -> M a -> ([Err], a)
 runM g m = let (a, w) = second (`appEndo` []) (runWriter (runReaderT m g))
   in (w, a)
 
-emitErr :: Err -> M ()
-emitErr e = tell (Endo (e :))
+emitErr :: Loc -> TypePassError -> M ()
+emitErr l e = tell (Endo (L l e :))
 
 annotateScopes :: Map CName CName -> Hier' CoreP FF'
   -> ([Err], [Tree (ScopedSyntax FF' ClassS)])
@@ -371,7 +387,9 @@ tySym :: ScopedSyntax FF TyS -> TySym
 tySym (FF t :<\ _) = t
 
 loc :: ScopedSyntax FF s -> Loc
-loc ((l, _) :\< _) = l
+loc = \case
+  (_ :<< DispatchF e _ m _) -> min (loc m) (loc e)
+  ((l, _) :\< _)            -> l
 
 data PrimEqTy = PEInt | PEString | PEBool deriving (Eq)
 
@@ -469,7 +487,7 @@ typeAlg (a :<: n) = do
         Nothing -> TErr <$ badAt v TAssnSelf
         Just vn -> case env ^. #vars % at vn of
           Nothing -> TErr <$ badAt v (TUndefId vn)
-          Just t -> t <$ case () of
+          Just t -> typeOf e <$ case () of
             _ | Just net <- tyNonErr t ->
               notCon (typeOf e) t >>= \case
                 Just x  -> badAt e (TAssnIncompat x net vn)
@@ -497,25 +515,82 @@ typeAlg (a :<: n) = do
       BlockF es    -> pure . FF . typeOf $ F1.last es
       Let1F () _ e -> pure . FF . typeOf $ e
 
-      DispatchF{} -> pure . FF $ TErr
+      DispatchF e mt m' args -> FF <$> do
+        let
+          m    = methodName m'
+          mloc = loc m'
+          t0   = typeOf e
+          bad l = (TErr <$) . emitErr l
+        mtyl <- traverse (traverseOf _1 checkC . (tySym &&& loc)) mt
+
+        let
+          checkCallWith t = do
+            let key = fromMaybe self t
+            asks (^? #classes % ix key) >>= \case
+              Just (ClassInfo methMap) -> case methMap ^? ix m of
+                Nothing -> bad mloc $ TMethUndef key m
+                Just mi -> do
+                  let
+                    ret = case mi ^. #ret of
+                      TSelf -> t0
+                      r     -> r
+                    params = mi ^. #params
+                  ret <$ do
+                    when (length params /= length args) $
+                      emitErr mloc $ TMethNArgs key m
+                    let args' = (loc &&& typeOf) <$> args
+                    zipWithM_ (unifyArg key) params args'
+              -- Class is undefined; TODO: Does this ever happen?
+              Nothing -> pure TErr
+              where
+                unifyArg :: CName -> (Maybe VName, Ty) -> (Loc, Ty) -> M Bool
+                unifyArg key (mpn, pt) (l, t) = notCon t pt >>= \case
+                  Just nea
+                    | Just (Just ptn) <- tyNonErr pt
+                    , Just pn <- mpn
+                      -> False <$ emitErr l (TMethArgTy nea ptn key m pn)
+                  Just _ -> pure False
+                  Nothing -> pure True
+
+        case mtyl of
+          -- Static dispatch type isn't defined.
+          Just (CNo cn, tloc)         -> bad tloc $ TDispTyUndef cn
+          -- Static dispatch type is SELF_TYPE.
+          Just (CYes Nothing, tloc)   -> bad tloc TDispIllegal
+
+          Just (CYes (Just cn), tloc) -> notCon t0 (TC cn) >>= \case
+            -- Subject type is not a subtype of the static dispatch type.
+            Just cn0s -> bad tloc $ TDispNotSub cn0s cn
+            -- Check call, resolve from static dispatch type.
+            Nothing   -> checkCallWith (Just cn)
+
+          -- Check call, resolve from subject type.
+          Nothing | Just t0' <- tyNonErr t0 -> checkCallWith t0'
+          -- Subject type is TErr; in the absence of explicit static dispatch,
+          -- there is nothing we can check.
+          Nothing -> pure TErr
   pure ((u, ann') :<< n)
   where
     Pair (Const u@(rootLoc, env)) (FF' ann) = a
-    notCon = notConforms @M (env ^. #self)
-    lub' = lub @M (env ^. #self)
-    badAt node = emitErr . L (loc node)
-    badRoot = emitErr . L rootLoc
+    self = env ^. #self
+    notCon = notConforms @M self
+    lub' = lub @M self
+    badAt node = emitErr (loc node)
+    badRoot = emitErr rootLoc
+
     checkOpnd :: Operator -> CName -> ScopedSyntax FF ExprS -> M Ty
     checkOpnd o expect e = notCon (typeOf e) (TC expect) >>= \case
       Nothing -> pure intTy
       Just x -> do
         badAt e (TOpTyMis o x expect)
         pure TErr
+
     convertAri = \case
       OpAdd -> AriAdd
       OpSub -> AriSub
       OpMul -> AriMul
       OpDiv -> AriDiv
+
     convertRel = \case
       OpLe -> RelLe
       OpLt -> RelLt

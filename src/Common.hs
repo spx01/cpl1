@@ -5,7 +5,7 @@ data Loc = Loc
   { locFile :: FilePath
   , locLine :: !Int
   , locCol  :: !Int
-  } deriving (Eq)
+  } deriving (Eq, Ord)
 
 instance Show Loc where
   show (Loc f l c) = f ++ ":" ++ show l ++ ":" ++ show c
@@ -107,6 +107,12 @@ data TypePassError
   | TBindInitTy (Maybe CName) (Maybe CName) VName
   | TAttrInitTy (Maybe CName) (Maybe CName) VName
   | TMethBodyTy (Maybe CName) (Maybe CName) MName
+  | TMethNArgs CName MName
+  | TMethArgTy (Maybe CName) CName CName MName VName
+  | TMethUndef CName MName
+  | TDispIllegal
+  | TDispTyUndef CName
+  | TDispNotSub (Maybe CName) CName
 
 data Operator
   = AriAdd
