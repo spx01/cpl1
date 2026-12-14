@@ -85,6 +85,8 @@ printTypePassErr (L l e) = errLoc l . ("Semantic error: " ++) . uw $
     TNewTyUndef t        -> ["new is used with undefined type", ns t]
     TWhileCondTy t       -> ["While condition has type", tyOrSelf t, "instead of Bool"]
     TIfCondTy t          -> ["If condition has type", tyOrSelf t, "instead of Bool"]
+    TInitIncompat t te v -> ["Type", tyOrSelf t, "of initialization expression of identifier", ns v, "is incompatible with declared type", tyOrSelf te]
+
   where
     tyOrSelf :: Maybe CName -> String
     tyOrSelf Nothing = "SELF_TYPE"

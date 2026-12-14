@@ -28,7 +28,7 @@ import Data.Eq.Singletons
 import Data.Bool.Singletons
 import Data.List ( unfoldr )
 import Control.Monad.Reader.Class
-import Data.Foldable1
+import Data.Foldable1 qualified as F1
 
 type FF' = Prev.FF
 
@@ -191,7 +191,7 @@ scopeCoalg :: HCoalgM M (ScopedSyntax FF') (Product (Const Env) (Syntax CoreP FF
 scopeCoalg (Pair (Const ctx) n') = annotate <$> case n of
   Let1F () b e -> do
     ctx' <- addBind b ctx
-    pure (ctx, Let1F () (k b) (under ctx' e))
+    pure (ctx, Let1F () (under ctx b) (under ctx' e))
   MethodF mn ps r b -> do
     ctx' <- addParams ps ctx
     pure (ctx, MethodF (k mn) (k <$> ps) (k r) (under ctx' b))
@@ -388,8 +388,25 @@ fromPET = \case
 typeAlg :: HAlgM M (ScopedSyntax FF') (ScopedSyntax FF)
 typeAlg (a :<: n) = do
   ann' <- case sortOf n %== SExprS of
-    SFalse -> pure $ FF ann
-    STrue  -> case n of
+    SFalse -> case sortOf n %== SBindS of
+      SFalse -> pure $ FF ann
+      STrue  -> FF ann <$ case n of
+        BindF v t' (Just i) ->
+          -- A binder with an initializer must be typechecked.
+          case checkNotSelf (varName v) of
+            -- Self-named bindings are checked and skipped in the scoping coalg.
+            Nothing -> pure ()
+
+            Just vn -> toTyAnyDefined' (tySym t') >>= \t ->
+              case () of
+                _ | Just net <- tyNonErr t ->
+                  notCon (typeOf i) t >>= \case
+                    Just x  -> badAt i (TInitIncompat x net vn)
+                    Nothing -> pure ()
+                _ -> pure ()
+        -- No initializer, trivial.
+        _ -> pure ()
+    STrue -> case n of
       IntLitF{}  -> pure . FF . TC $ intClass
       StrLitF{}  -> pure . FF . TC $ stringClass
       BoolLitF{} -> pure . FF . TC $ boolClass
@@ -464,10 +481,10 @@ typeAlg (a :<: n) = do
           Just net -> badAt c (TIfCondTy net)
           Nothing  -> pure ()
 
-      CaseF _ bs -> FF <$> foldlM1 lub' (typeOfBranch <$> bs)
+      CaseF _ bs   -> FF <$> F1.foldlM1 lub' (typeOfBranch <$> bs)
+      BlockF es    -> pure . FF . typeOf $ F1.last es
+      Let1F () _ e -> pure . FF . typeOf $ e
 
-      Let1F{}     -> pure . FF $ TErr
-      BlockF{}    -> pure . FF $ TErr
       DispatchF{} -> pure . FF $ TErr
   pure ((u, ann') :<< n)
   where
