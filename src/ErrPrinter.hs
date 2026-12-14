@@ -87,6 +87,7 @@ printTypePassErr (L l e) = errLoc l . ("Semantic error: " ++) . uw $
     TIfCondTy t          -> ["If condition has type", tyOrSelf t, "instead of Bool"]
     TBindInitTy t te v   -> ["Type", tyOrSelf t, "of initialization expression of identifier", ns v, "is incompatible with declared type", tyOrSelf te]
     TAttrInitTy t te a   -> ["Type", tyOrSelf t, "of initialization expression of attribute", ns a, "is incompatible with declared type", tyOrSelf te]
+    TMethBodyTy t te m   -> ["Type", tyOrSelf t, "of the body of method", ns m, "is incompatible with declared return type", tyOrSelf te]
 
   where
     tyOrSelf :: Maybe CName -> String

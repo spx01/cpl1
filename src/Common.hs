@@ -106,6 +106,7 @@ data TypePassError
   | TIfCondTy (Maybe CName)
   | TBindInitTy (Maybe CName) (Maybe CName) VName
   | TAttrInitTy (Maybe CName) (Maybe CName) VName
+  | TMethBodyTy (Maybe CName) (Maybe CName) MName
 
 data Operator
   = AriAdd

@@ -364,6 +364,9 @@ typeOfBranch (_ :< BranchF _ _ e) = typeOf e
 varName :: ScopedSyntax FF IdS -> String
 varName (_ :< IdF s) = s
 
+methodName :: ScopedSyntax FF MeS -> MName
+methodName (_ :< MeF s) = Name s
+
 tySym :: ScopedSyntax FF TyS -> TySym
 tySym (FF t :<\ _) = t
 
@@ -388,15 +391,33 @@ fromPET = \case
 typeAlg :: HAlgM M (ScopedSyntax FF') (ScopedSyntax FF)
 typeAlg (a :<: n) = do
   ann' <- case sortOf n %== SExprS of
+    -- Bind initializer.
     SFalse -> case sortOf n %== SBindS of
       STrue  -> FF ann <$ case n of
         BindF v t (Just i) -> checkInitializer TBindInitTy v t i
         _ -> pure ()
+
+      -- Attr initializer.
       SFalse -> case sortOf n %== SAttrS of
         STrue  -> FF ann <$ case n of
           AttrF a t (Just i) -> checkInitializer TAttrInitTy a t i
           _ -> pure ()
-        SFalse -> pure $ FF ann
+
+        -- Method body.
+        SFalse -> case sortOf n %== SMethodS of
+          STrue -> FF ann <$ case n of
+            MethodF mn _ ret body -> do
+              tret <- toTyAnyDefined' (tySym ret)
+              notCon (typeOf body) tret >>= \case
+                Just neb
+                  | Just ner <- tyNonErr tret ->
+                    badAt body (TMethBodyTy neb ner (methodName mn))
+                _ -> pure ()
+
+          -- Purely copy anything else.
+          SFalse -> pure $ FF ann
+
+    -- Expr.
     STrue -> case n of
       IntLitF{}  -> pure . FF . TC $ intClass
       StrLitF{}  -> pure . FF . TC $ stringClass
