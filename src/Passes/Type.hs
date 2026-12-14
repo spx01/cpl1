@@ -449,11 +449,14 @@ typeAlg (a :<: n) = do
 
       IsVoidF{}   -> pure (FF boolTy)
 
+      WhileF c _  -> (FF objTy <$) $ notCon (typeOf c) boolTy >>= \case
+        Just net -> badAt c (TWhileCondTy net)
+        Nothing  -> pure ()
+
       CaseF{}     -> pure . FF $ TErr
       Let1F{}     -> pure . FF $ TErr
       BlockF{}    -> pure . FF $ TErr
       IfF{}       -> pure . FF $ TErr
-      WhileF{}    -> pure . FF $ TErr
       DispatchF{} -> pure . FF $ TErr
   pure ((u, ann') :<< n)
   where

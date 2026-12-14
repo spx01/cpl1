@@ -102,6 +102,7 @@ data TypePassError
   | TAssnIncompat (Maybe CName) (Maybe CName) VName
   | TBadEq (Maybe CName) (Maybe CName)
   | TNewTyUndef CName
+  | TWhileCondTy (Maybe CName)
 
 data Operator
   = AriAdd

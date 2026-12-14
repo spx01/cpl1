@@ -83,6 +83,7 @@ printTypePassErr (L l e) = errLoc l . ("Semantic error: " ++) . uw $
     TAssnSelf            -> ["Cannot assign to self"]
     TAssnIncompat t te v -> ["Type", tyOrSelf t, "of assigned expression is incompatible with declared type", tyOrSelf te, "of identifier", ns v]
     TNewTyUndef t        -> ["new is used with undefined type", ns t]
+    TWhileCondTy t       -> ["While condition has type", tyOrSelf t, "instead of Bool"]
   where
     tyOrSelf :: Maybe CName -> String
     tyOrSelf Nothing = "SELF_TYPE"
