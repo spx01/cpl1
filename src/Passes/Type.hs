@@ -28,6 +28,7 @@ import Data.Eq.Singletons
 import Data.Bool.Singletons
 import Data.List ( unfoldr )
 import Control.Monad.Reader.Class
+import Data.Foldable1
 
 type FF' = Prev.FF
 
@@ -71,13 +72,15 @@ type M = ReaderT Global (Writer (Endo [Err]))
 
 type ScopedSyntax a = AnnU (Loc, Env) (SyntaxF CoreP) a
 
+type ReadGlobal m = MonadReader Global m
+
 bindVar :: VName -> Ty -> Env -> Env
 bindVar v c = #vars % at v ?~ c
 
 hasClass :: CName -> M Bool
 hasClass c = asks $ has (#classes % ix c)
 
-getHasClass :: M (CName -> Bool)
+getHasClass :: (ReadGlobal m) => m (CName -> Bool)
 getHasClass = ask >>= \g -> pure \c -> has (#classes % ix c) g
 
 toTyTrusted :: TySym -> Ty
@@ -90,7 +93,7 @@ toTyAnyDefined isDef (CTy c)
   | isDef (Name c) = TC (Name c)
   | otherwise      = TErr
 
-toTyAnyDefined' :: TySym -> M Ty
+toTyAnyDefined' :: (ReadGlobal m) => TySym -> m Ty
 toTyAnyDefined' ts =
   getHasClass >>= \hc -> pure $ toTyAnyDefined hc ts
 
@@ -98,7 +101,7 @@ toTyDefinedNotSelf :: (CName -> Bool) -> TySym -> Ty
 toTyDefinedNotSelf _ SelfType = TErr
 toTyDefinedNotSelf isDef ts   = toTyAnyDefined isDef ts
 
-toTyDefinedNotSelf' :: TySym -> M Ty
+toTyDefinedNotSelf' :: (ReadGlobal m) => TySym -> m Ty
 toTyDefinedNotSelf' ts =
   getHasClass >>= \hc -> pure $ toTyDefinedNotSelf hc ts
 
@@ -225,7 +228,7 @@ checkParam isDef (_ :< ParamF i t) =
     FF' ty :<\ _ = t
     _ :< IdF s = i
 
-addParams :: [Syntax CoreP FF' ParamS] -> Env -> M Env
+addParams :: (ReadGlobal m) => [Syntax CoreP FF' ParamS] -> Env -> m Env
 addParams ps e = do
   hc <- getHasClass
   pure $ e & #vars %~ (foldl' (go hc) mempty ps <>)
@@ -280,7 +283,7 @@ checkCUndef isDef (CTy s)
   | isDef (Name s) = Nothing
   | otherwise      = Just (Name s)
 
-checkCUndef' :: TySym -> M (Maybe CName)
+checkCUndef' :: (ReadGlobal m) => TySym -> m (Maybe CName)
 checkCUndef' ty = do
   g <- ask
   pure $ (`checkCUndef` ty) \t -> has (#classes % ix t) g
@@ -306,7 +309,7 @@ typecheck parents h = traverse (traverse go . snd) h
     g  = seedGlobal parents h
     go x = runM g . hhyloM typeAlg scopeCoalg $ Pair (Const emptyEnv) x
 
-ancestors :: (MonadReader Global m) => CName -> m [CName]
+ancestors :: (ReadGlobal m) => CName -> m [CName]
 ancestors c0 = reader \g ->
   unfoldr (fmap \c -> (c, g ^. #parents % at c)) (Just c0)
 
@@ -326,10 +329,11 @@ tyNonErr TErr   = Nothing
 tyNonErr TSelf  = Just Nothing
 tyNonErr (TC c) = Just (Just c)
 
-notConforms :: _ => CName -> Ty -> Ty -> m (Maybe (Maybe CName))
+notConforms :: (ReadGlobal m)
+  => CName -> Ty -> Ty -> m (Maybe (Maybe CName))
 notConforms self a b = conforms self a b <&> \ok -> guard (not ok) *> tyNonErr a
 
-lub :: _ => CName -> Ty -> Ty -> m Ty
+lub :: (ReadGlobal m) => CName -> Ty -> Ty -> m Ty
 lub self = \cases
   TErr _        -> pure TErr
   _      TErr   -> pure TErr
@@ -353,6 +357,9 @@ objTy, intTy, stringTy, boolTy :: Ty
 
 typeOf :: ScopedSyntax FF ExprS -> Ty
 typeOf (FF ty :<\ _) = ty
+
+typeOfBranch :: ScopedSyntax FF BranchS -> Ty
+typeOfBranch (_ :< BranchF _ _ e) = typeOf e
 
 varName :: ScopedSyntax FF IdS -> String
 varName (_ :< IdF s) = s
@@ -457,7 +464,8 @@ typeAlg (a :<: n) = do
           Just net -> badAt c (TIfCondTy net)
           Nothing  -> pure ()
 
-      CaseF{}     -> pure . FF $ TErr
+      CaseF _ bs -> FF <$> foldlM1 lub' (typeOfBranch <$> bs)
+
       Let1F{}     -> pure . FF $ TErr
       BlockF{}    -> pure . FF $ TErr
       DispatchF{} -> pure . FF $ TErr
