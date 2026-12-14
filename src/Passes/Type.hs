@@ -540,8 +540,10 @@ typeAlg (a :<: n) = do
                       emitErr mloc $ TMethNArgs key m
                     let args' = (loc &&& typeOf) <$> args
                     zipWithM_ (unifyArg key) params args'
-              -- Class is undefined; TODO: Does this ever happen?
+
+              -- This shouldn't ever happen.
               Nothing -> pure TErr
+
               where
                 unifyArg :: CName -> (Maybe VName, Ty) -> (Loc, Ty) -> M Bool
                 unifyArg key (mpn, pt) (l, t) = notCon t pt >>= \case
