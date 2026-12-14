@@ -65,7 +65,7 @@ data Global = Global
   , classes :: Map CName ClassInfo
   } deriving stock Generic
 
-data Ty = TC CName | TSelf | TErr
+data Ty = TC CName | TSelf | TErr deriving (Eq)
 type Err = Located TypePassError
 
 type M = ReaderT Global (Writer (Endo [Err]))
@@ -358,6 +358,21 @@ typeOf (FF ty :<\ _) = ty
 loc :: ScopedSyntax FF s -> Loc
 loc ((l, _) :\< _) = l
 
+data PrimEqTy = PEInt | PEString | PEBool deriving (Eq)
+
+checkPrimEqTy :: Ty -> Maybe PrimEqTy
+checkPrimEqTy t
+  | t == intTy    = Just PEInt
+  | t == stringTy = Just PEString
+  | t == boolTy   = Just PEBool
+  | otherwise     = Nothing
+
+fromPET :: PrimEqTy -> CName
+fromPET = \case
+  PEInt    -> intClass
+  PEString -> stringClass
+  PEBool   -> boolClass
+
 typeAlg :: HAlgM M (ScopedSyntax FF') (ScopedSyntax FF)
 typeAlg (a :<: n) = do
   ann' <- case sortOf n %== SExprS of
@@ -366,6 +381,7 @@ typeAlg (a :<: n) = do
       IntLitF{}  -> pure . FF . TC $ intClass
       StrLitF{}  -> pure . FF . TC $ stringClass
       BoolLitF{} -> pure . FF . TC $ boolClass
+
       VarF ((iloc, _) :\< IdF s) -> do
         let ss = checkNotSelf s
         FF <$> case ss of
@@ -373,22 +389,44 @@ typeAlg (a :<: n) = do
           Just vn -> case env ^. #vars % at vn of
             Nothing -> emitErr (L iloc $ TUndefId vn) >> pure TErr
             Just t  -> pure t
-      NegF e  -> checkArithInt AriNeg e $> FF intTy
-      Arith2F o l r -> do
+
+      NegF e -> FF intTy <$ checkOpnd AriNeg intClass e
+      NotF e -> FF boolTy <$ checkOpnd BoolNot boolClass e
+
+      Arith2F o l r -> FF intTy <$ do
+        let op = convertAri o
+        void $ checkOpnd op intClass l
+        void $ checkOpnd op intClass r
+
+      EqF l r -> FF boolTy <$ do
         let
-          op = case o of
-            OpAdd -> AriAdd
-            OpSub -> AriSub
-            OpMul -> AriMul
-            OpDiv -> AriDiv
-        void $ checkArithInt op l
-        void $ checkArithInt op r
-        pure (FF intTy)
+          tl = typeOf l
+          tr = typeOf r
+        case (checkPrimEqTy tl, checkPrimEqTy tr) of
+          (Just petl, Just petr)
+            | petl /= petr -> do
+              let
+                cl = fromPET petl
+                cr = fromPET petr
+              badRoot $ TBadEq (Just cl) (Just cr)
+            | otherwise -> pure ()
+          (Just petl, _)
+            | Just ner <- tyNonErr tr -> do
+              let cl = fromPET petl
+              badRoot $ TBadEq (Just cl) ner
+          (_, Just petr)
+            | Just nel <- tyNonErr tl -> do
+              let cr = fromPET petr
+              badRoot $ TBadEq nel (Just cr)
+          _ -> pure ()
+
+      CmpF o l r -> FF boolTy <$ do
+        let op = convertRel o
+        void $ checkOpnd op intClass l
+        void $ checkOpnd op intClass r
+
       NewF{}      -> pure . FF $ TErr
       IsVoidF{}   -> pure . FF $ TErr
-      NotF{}      -> pure . FF $ TErr
-      CmpF{}      -> pure . FF $ TErr
-      EqF{}       -> pure . FF $ TErr
       CaseF{}     -> pure . FF $ TErr
       Let1F{}     -> pure . FF $ TErr
       BlockF{}    -> pure . FF $ TErr
@@ -398,13 +436,22 @@ typeAlg (a :<: n) = do
       DispatchF{} -> pure . FF $ TErr
   pure ((u, ann') :<< n)
   where
-    Pair (Const u@(_, env)) (FF' ann) = a
+    Pair (Const u@(rootLoc, env)) (FF' ann) = a
     con    = conforms @M (env ^. #self)
     notCon = notConforms @M (env ^. #self)
     badAt node = emitErr . L (loc node)
-    checkArithInt :: AriOperator -> ScopedSyntax FF ExprS -> M Ty
-    checkArithInt o e = notCon (typeOf e) intTy >>= \case
+    badRoot = emitErr . L rootLoc
+    checkOpnd :: Operator -> CName -> ScopedSyntax FF ExprS -> M Ty
+    checkOpnd o expect e = notCon (typeOf e) (TC expect) >>= \case
       Nothing -> pure intTy
       Just x -> do
-        badAt e (TAriTyMis o x)
+        badAt e (TOpTyMis o x expect)
         pure TErr
+    convertAri = \case
+      OpAdd -> AriAdd
+      OpSub -> AriSub
+      OpMul -> AriMul
+      OpDiv -> AriDiv
+    convertRel = \case
+      OpLe -> RelLe
+      OpLt -> RelLt

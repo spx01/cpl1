@@ -78,15 +78,19 @@ printTypePassErr (L l e) = errLoc l . ("Semantic error: " ++) . uw $
     TBranchIllegalName -> ["Case variable has illegal name self"]
     TBranchTyIllegal v -> ["Case variable", ns v, "has illegal type SELF_TYPE"]
     TUndefId v         -> ["Undefined identifier", ns v]
-    TAriTyMis o mc     -> ["Operand of", ariOp o, "has type", tyOrSelf mc, "instead of Int"]
+    TOpTyMis o t te    -> ["Operand of", ariOp o, "has type", tyOrSelf t, "instead of", ns te]
+    TBadEq l r         -> ["Cannot compare", tyOrSelf l, "with", tyOrSelf r]
   where
     tyOrSelf :: Maybe CName -> String
     tyOrSelf Nothing = "SELF_TYPE"
     tyOrSelf (Just (Name s)) = s
-    ariOp :: AriOperator -> String
+    ariOp :: Operator -> String
     ariOp = \case
-      AriAdd -> "+"
-      AriSub -> "-"
-      AriMul -> "*"
-      AriDiv -> "/"
-      AriNeg -> "~"
+      AriAdd  -> "+"
+      AriSub  -> "-"
+      AriMul  -> "*"
+      AriDiv  -> "/"
+      AriNeg  -> "~"
+      RelLt   -> "<"
+      RelLe   -> "<="
+      BoolNot -> "not"

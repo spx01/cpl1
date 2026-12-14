@@ -100,7 +100,7 @@ part2 = do
         else throwError $ unlines allErrs
       where
         lexParams = L.defaultParams{ L.pFileName = filename }
-        halt = (++ "Compilation halted")
+        halt = (++ "Compilation halted\n")
 
 main :: IO ()
 main = part2
