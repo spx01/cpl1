@@ -73,13 +73,15 @@ printTypePassErr :: Located TypePassError -> String
 printTypePassErr (L l e) = errLoc l . ("Semantic error: " ++) . uw $
   case e of
     TLetTyUndef v c    -> ["Let variable", ns v, "has undefined type", ns c]
-    TLetIllegalName    -> ["Let variable has illegal name self"]
-    TBranchTyUndef v c -> ["Case variable", ns v, "has undefined type", ns c]
-    TBranchIllegalName -> ["Case variable has illegal name self"]
-    TBranchTyIllegal v -> ["Case variable", ns v, "has illegal type SELF_TYPE"]
-    TUndefId v         -> ["Undefined identifier", ns v]
-    TOpTyMis o t te    -> ["Operand of", ariOp o, "has type", tyOrSelf t, "instead of", ns te]
-    TBadEq l r         -> ["Cannot compare", tyOrSelf l, "with", tyOrSelf r]
+    TLetIllegalName      -> ["Let variable has illegal name self"]
+    TBranchTyUndef v c   -> ["Case variable", ns v, "has undefined type", ns c]
+    TBranchIllegalName   -> ["Case variable has illegal name self"]
+    TBranchTyIllegal v   -> ["Case variable", ns v, "has illegal type SELF_TYPE"]
+    TUndefId v           -> ["Undefined identifier", ns v]
+    TOpTyMis o t te      -> ["Operand of", ariOp o, "has type", tyOrSelf t, "instead of", ns te]
+    TBadEq l r           -> ["Cannot compare", tyOrSelf l, "with", tyOrSelf r]
+    TAssnSelf            -> ["Cannot assign to self"]
+    TAssnIncompat t te v -> ["Type", tyOrSelf t, "of assigned expression is incompatible with declared type", tyOrSelf te, "of identifier", ns v]
   where
     tyOrSelf :: Maybe CName -> String
     tyOrSelf Nothing = "SELF_TYPE"

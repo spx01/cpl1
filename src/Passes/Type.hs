@@ -355,6 +355,9 @@ objTy, intTy, stringTy, boolTy :: Ty
 typeOf :: ScopedSyntax FF ExprS -> Ty
 typeOf (FF ty :<\ _) = ty
 
+varName :: ScopedSyntax FF IdS -> String
+varName (_ :< IdF s) = s
+
 loc :: ScopedSyntax FF s -> Loc
 loc ((l, _) :\< _) = l
 
@@ -382,12 +385,11 @@ typeAlg (a :<: n) = do
       StrLitF{}  -> pure . FF . TC $ stringClass
       BoolLitF{} -> pure . FF . TC $ boolClass
 
-      VarF ((iloc, _) :\< IdF s) -> do
-        let ss = checkNotSelf s
-        FF <$> case ss of
+      VarF v -> do
+        FF <$> case checkNotSelf (varName v) of
           Nothing -> pure TSelf
           Just vn -> case env ^. #vars % at vn of
-            Nothing -> emitErr (L iloc $ TUndefId vn) >> pure TErr
+            Nothing -> TErr <$ badAt v (TUndefId vn)
             Just t  -> pure t
 
       NegF e -> FF intTy <$ checkOpnd AriNeg intClass e
@@ -425,6 +427,17 @@ typeAlg (a :<: n) = do
         void $ checkOpnd op intClass l
         void $ checkOpnd op intClass r
 
+      AssignF v e -> FF <$> case checkNotSelf (varName v) of
+        Nothing -> TErr <$ badAt v TAssnSelf
+        Just vn -> case env ^. #vars % at vn of
+          Nothing -> TErr <$ badAt v (TUndefId vn)
+          Just t -> t <$ case () of
+            _ | Just net <- tyNonErr t ->
+              notCon (typeOf e) t >>= \case
+                Just x  -> badAt e (TAssnIncompat x net vn)
+                Nothing -> pure ()
+            _ -> pure ()
+
       NewF{}      -> pure . FF $ TErr
       IsVoidF{}   -> pure . FF $ TErr
       CaseF{}     -> pure . FF $ TErr
@@ -432,7 +445,6 @@ typeAlg (a :<: n) = do
       BlockF{}    -> pure . FF $ TErr
       IfF{}       -> pure . FF $ TErr
       WhileF{}    -> pure . FF $ TErr
-      AssignF{}   -> pure . FF $ TErr
       DispatchF{} -> pure . FF $ TErr
   pure ((u, ann') :<< n)
   where

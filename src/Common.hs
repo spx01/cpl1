@@ -98,6 +98,8 @@ data TypePassError
   | TBranchTyIllegal VName
   | TUndefId VName
   | TOpTyMis Operator (Maybe CName) CName
+  | TAssnSelf
+  | TAssnIncompat (Maybe CName) (Maybe CName) VName
   | TBadEq (Maybe CName) (Maybe CName)
 
 data Operator
