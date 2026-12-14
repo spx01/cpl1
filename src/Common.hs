@@ -103,6 +103,7 @@ data TypePassError
   | TBadEq (Maybe CName) (Maybe CName)
   | TNewTyUndef CName
   | TWhileCondTy (Maybe CName)
+  | TIfCondTy (Maybe CName)
 
 data Operator
   = AriAdd

@@ -28,7 +28,6 @@ import Data.Eq.Singletons
 import Data.Bool.Singletons
 import Data.List ( unfoldr )
 import Control.Monad.Reader.Class
-import Data.Functor
 
 type FF' = Prev.FF
 
@@ -447,22 +446,26 @@ typeAlg (a :<: n) = do
           True  -> pure $ TC cn
           False -> TErr <$ badAt t (TNewTyUndef cn)
 
-      IsVoidF{}   -> pure (FF boolTy)
+      IsVoidF{} -> pure (FF boolTy)
 
-      WhileF c _  -> (FF objTy <$) $ notCon (typeOf c) boolTy >>= \case
+      WhileF c _ -> (FF objTy <$) $ notCon (typeOf c) boolTy >>= \case
         Just net -> badAt c (TWhileCondTy net)
         Nothing  -> pure ()
+
+      IfF c t e -> (FF <$> lub' (typeOf t) (typeOf e) <*) $
+        notCon (typeOf c) boolTy >>= \case
+          Just net -> badAt c (TIfCondTy net)
+          Nothing  -> pure ()
 
       CaseF{}     -> pure . FF $ TErr
       Let1F{}     -> pure . FF $ TErr
       BlockF{}    -> pure . FF $ TErr
-      IfF{}       -> pure . FF $ TErr
       DispatchF{} -> pure . FF $ TErr
   pure ((u, ann') :<< n)
   where
     Pair (Const u@(rootLoc, env)) (FF' ann) = a
-    con    = conforms @M (env ^. #self)
     notCon = notConforms @M (env ^. #self)
+    lub' = lub @M (env ^. #self)
     badAt node = emitErr . L (loc node)
     badRoot = emitErr . L rootLoc
     checkOpnd :: Operator -> CName -> ScopedSyntax FF ExprS -> M Ty
