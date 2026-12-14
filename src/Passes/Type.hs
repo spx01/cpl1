@@ -101,10 +101,6 @@ toTyDefinedNotSelf :: (CName -> Bool) -> TySym -> Ty
 toTyDefinedNotSelf _ SelfType = TErr
 toTyDefinedNotSelf isDef ts   = toTyAnyDefined isDef ts
 
-toTyDefinedNotSelf' :: (ReadGlobal m) => TySym -> m Ty
-toTyDefinedNotSelf' ts =
-  getHasClass >>= \hc -> pure $ toTyDefinedNotSelf hc ts
-
 sigOf :: (CName -> Bool) -> Syntax CoreP FF' MethodS -> MethSig
 sigOf isDef m = MethSig
   { params = checkParam isDef <$> params
@@ -277,20 +273,8 @@ checkNotSelf :: String -> Maybe VName
 checkNotSelf "self" = Nothing
 checkNotSelf s = Just (Name s)
 
-checkCUndef :: (CName -> Bool) -> TySym -> Maybe CName
-checkCUndef _ SelfType = Nothing
-checkCUndef isDef (CTy s)
-  | isDef (Name s) = Nothing
-  | otherwise      = Just (Name s)
-
 checkCUndef' :: (ReadGlobal m) => TySym -> m (Maybe CName)
 checkCUndef' t = checkC t <&> (^? #_CNo)
-
-checkCDef :: (CName -> Bool) -> TySym -> Maybe (Maybe CName)
-checkCDef isDef = tyNonErr . toTyAnyDefined isDef
-
-checkCDef' :: (ReadGlobal m) => TySym -> m (Maybe (Maybe CName))
-checkCDef' t = checkC t <&> (^? #_CYes)
 
 data ClassPresent
   = CYes (Maybe CName)
@@ -346,8 +330,9 @@ tyNonErr TSelf  = Just Nothing
 tyNonErr (TC c) = Just (Just c)
 
 notConforms :: (ReadGlobal m)
-  => CName -> Ty -> Ty -> m (Maybe (Maybe CName))
-notConforms self a b = conforms self a b <&> \ok -> guard (not ok) *> tyNonErr a
+  => CName -> Ty -> Ty -> m (Maybe (Maybe CName, Maybe CName))
+notConforms self a b = conforms self a b <&> \ok ->
+  guard (not ok) *> ((,) <$> tyNonErr a <*> tyNonErr b)
 
 lub :: (ReadGlobal m) => CName -> Ty -> Ty -> m Ty
 lub self = \cases
@@ -417,10 +402,8 @@ typeAlg (a :<: n) = do
       MethodF mn _ ret body -> do
         tret <- toTyAnyDefined' (tySym ret)
         notCon (typeOf body) tret >>= \case
-          Just neb
-            | Just ner <- tyNonErr tret ->
-              badAt body (TMethBodyTy neb ner (methodName mn))
-          _ -> pure ()
+          Just (neb, ner) -> badAt body (TMethBodyTy neb ner (methodName mn))
+          Nothing         -> pure ()
       _ -> pure ()
     STrue -> case n of
       IntLitF{}  -> pure . FF . TC $ intClass
@@ -439,8 +422,8 @@ typeAlg (a :<: n) = do
 
       Arith2F o l r -> FF intTy <$ do
         let op = convertAri o
-        void $ checkOpnd op intClass l
-        void $ checkOpnd op intClass r
+        checkOpnd op intClass l
+        checkOpnd op intClass r
 
       EqF l r -> FF boolTy <$ do
         let
@@ -466,19 +449,16 @@ typeAlg (a :<: n) = do
 
       CmpF o l r -> FF boolTy <$ do
         let op = convertRel o
-        void $ checkOpnd op intClass l
-        void $ checkOpnd op intClass r
+        checkOpnd op intClass l
+        checkOpnd op intClass r
 
       AssignF v e -> FF <$> case checkNotSelf (varName v) of
         Nothing -> TErr <$ badAt v TAssnSelf
         Just vn -> case env ^. #vars % at vn of
           Nothing -> TErr <$ badAt v (TUndefId vn)
-          Just t -> typeOf e <$ case () of
-            _ | Just net <- tyNonErr t ->
-              notCon (typeOf e) t >>= \case
-                Just x  -> badAt e (TAssnIncompat x net vn)
-                Nothing -> pure ()
-            _ -> pure ()
+          Just t -> (typeOf e <$) $ notCon (typeOf e) t >>= \case
+            Just (x, net) -> badAt e (TAssnIncompat x net vn)
+            Nothing       -> pure ()
 
       NewF t -> FF <$> case tySym t of
         SelfType -> pure TSelf
@@ -489,74 +469,19 @@ typeAlg (a :<: n) = do
       IsVoidF{} -> pure (FF boolTy)
 
       WhileF c _ -> (FF objTy <$) $ notCon (typeOf c) boolTy >>= \case
-        Just net -> badAt c (TWhileCondTy net)
-        Nothing  -> pure ()
+        Just (net, _) -> badAt c (TWhileCondTy net)
+        Nothing       -> pure ()
 
       IfF c t e -> (FF <$> lub' (typeOf t) (typeOf e) <*) $
         notCon (typeOf c) boolTy >>= \case
-          Just net -> badAt c (TIfCondTy net)
-          Nothing  -> pure ()
+          Just (net, _) -> badAt c (TIfCondTy net)
+          Nothing       -> pure ()
 
       CaseF _ bs   -> FF <$> F1.foldlM1 lub' (typeOfBranch <$> bs)
       BlockF es    -> pure . FF . typeOf $ F1.last es
       Let1F () _ e -> pure . FF . typeOf $ e
 
-      DispatchF e mt m' args -> FF <$> do
-        let
-          m    = methodName m'
-          mloc = loc m'
-          t0   = typeOf e
-          bad l = (TErr <$) . emitErr l
-        mtyl <- traverse (traverseOf _1 checkC . (tySym &&& loc)) mt
-
-        let
-          checkCallWith t = do
-            let key = fromMaybe self t
-            asks (^? #classes % ix key) >>= \case
-              Just (ClassInfo methMap) -> case methMap ^? ix m of
-                Nothing -> bad mloc $ TMethUndef key m
-                Just mi -> do
-                  let
-                    ret = case mi ^. #ret of
-                      TSelf -> t0
-                      r     -> r
-                    params = mi ^. #params
-                  ret <$ do
-                    when (length params /= length args) $
-                      emitErr mloc $ TMethNArgs key m
-                    let args' = (loc &&& typeOf) <$> args
-                    zipWithM_ (unifyArg key) params args'
-
-              -- This shouldn't ever happen.
-              Nothing -> pure TErr
-
-              where
-                unifyArg :: CName -> (Maybe VName, Ty) -> (Loc, Ty) -> M Bool
-                unifyArg key (mpn, pt) (l, t) = notCon t pt >>= \case
-                  Just nea
-                    | Just (Just ptn) <- tyNonErr pt
-                    , Just pn <- mpn
-                      -> False <$ emitErr l (TMethArgTy nea ptn key m pn)
-                  Just _ -> pure False
-                  Nothing -> pure True
-
-        case mtyl of
-          -- Static dispatch type isn't defined.
-          Just (CNo cn, tloc)         -> bad tloc $ TDispTyUndef cn
-          -- Static dispatch type is SELF_TYPE.
-          Just (CYes Nothing, tloc)   -> bad tloc TDispIllegal
-
-          Just (CYes (Just cn), tloc) -> notCon t0 (TC cn) >>= \case
-            -- Subject type is not a subtype of the static dispatch type.
-            Just cn0s -> bad tloc $ TDispNotSub cn0s cn
-            -- Check call, resolve from static dispatch type.
-            Nothing   -> checkCallWith (Just cn)
-
-          -- Check call, resolve from subject type.
-          Nothing | Just t0' <- tyNonErr t0 -> checkCallWith t0'
-          -- Subject type is TErr; in the absence of explicit static dispatch,
-          -- there is nothing we can check.
-          Nothing -> pure TErr
+      DispatchF e mt m' args -> FF <$> checkDispatch e mt m' args
   pure ((u, ann') :<< n)
   where
     Pair (Const u@(rootLoc, env)) (FF' ann) = a
@@ -566,12 +491,10 @@ typeAlg (a :<: n) = do
     badAt node = emitErr (loc node)
     badRoot = emitErr rootLoc
 
-    checkOpnd :: Operator -> CName -> ScopedSyntax FF ExprS -> M Ty
+    checkOpnd :: Operator -> CName -> ScopedSyntax FF ExprS -> M ()
     checkOpnd o expect e = notCon (typeOf e) (TC expect) >>= \case
-      Nothing -> pure intTy
-      Just x -> do
-        badAt e (TOpTyMis o x expect)
-        pure TErr
+      Just (x, _) -> badAt e (TOpTyMis o x expect)
+      Nothing     -> pure ()
 
     convertAri = \case
       OpAdd -> AriAdd
@@ -590,10 +513,64 @@ typeAlg (a :<: n) = do
     checkInitializer mkErr v t' i = case checkNotSelf (varName v) of
       -- Self-named bindings are checked and skipped in the scoping coalg.
       Nothing -> pure ()
-      Just vn -> toTyAnyDefined' (tySym t') >>= \t ->
-        case () of
-          _ | Just net <- tyNonErr t ->
-            notCon (typeOf i) t >>= \case
-              Just x  -> badAt i (mkErr x net vn)
-              Nothing -> pure ()
-          _ -> pure ()
+      Just vn -> toTyAnyDefined' (tySym t') >>= notCon (typeOf i) >>= \case
+        Just (x, net) -> badAt i (mkErr x net vn)
+        Nothing       -> pure ()
+
+    checkDispatch
+      :: ScopedSyntax FF ExprS -> Maybe (ScopedSyntax FF TyS)
+      -> ScopedSyntax FF MeS -> [ScopedSyntax FF ExprS]
+      -> M Ty
+    checkDispatch e mt m' args = do
+      let
+        m     = methodName m'
+        mloc  = loc m'
+        t0    = typeOf e
+        bad l = (TErr <$) . emitErr l
+      mtyl <- traverse (traverseOf _1 checkC . (tySym &&& loc)) mt
+
+      let
+        checkCallWith t = do
+          let key = fromMaybe self t
+          asks (^? #classes % ix key) >>= \case
+            Just (ClassInfo methMap) -> case methMap ^? ix m of
+              Nothing -> bad mloc $ TMethUndef key m
+              Just mi -> do
+                let
+                  ret = case mi ^. #ret of
+                    TSelf -> t0
+                    r     -> r
+                  params = mi ^. #params
+                ret <$ do
+                  when (length params /= length args) $
+                    emitErr mloc $ TMethNArgs key m
+                  let args' = (loc &&& typeOf) <$> args
+                  zipWithM_ (unifyArg key) params args'
+
+            -- This shouldn't ever happen.
+            Nothing -> pure TErr
+
+            where
+              unifyArg :: CName -> (Maybe VName, Ty) -> (Loc, Ty) -> M ()
+              unifyArg key (mpn, pt) (l, t) = notCon t pt >>= \case
+                Just (nea, Just ptn)
+                  | Just pn <- mpn -> emitErr l (TMethArgTy nea ptn key m pn)
+                _ -> pure ()
+
+      case mtyl of
+        -- Static dispatch type isn't defined.
+        Just (CNo cn, tloc)         -> bad tloc $ TDispTyUndef cn
+        -- Static dispatch type is SELF_TYPE.
+        Just (CYes Nothing, tloc)   -> bad tloc TDispIllegal
+
+        Just (CYes (Just cn), tloc) -> notCon t0 (TC cn) >>= \case
+          -- Subject type is not a subtype of the static dispatch type.
+          Just (cn0s, _) -> bad tloc $ TDispNotSub cn0s cn
+          -- Check call, resolve from static dispatch type.
+          Nothing        -> checkCallWith (Just cn)
+
+        -- Check call, resolve from subject type.
+        Nothing | Just t0' <- tyNonErr t0 -> checkCallWith t0'
+        -- Subject type is TErr; in the absence of explicit static dispatch,
+        -- there is nothing we can check.
+        Nothing -> pure TErr
