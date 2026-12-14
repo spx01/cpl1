@@ -32,8 +32,6 @@ executable t1
       Passes.Desugar
       Passes.Features
       Passes.Type
-      RowRec
-      Scratch.ASTExperiment
       Scratch.Lexer
       Scratch.Parser
       Scratch.Playground
@@ -45,19 +43,12 @@ executable t1
       Viz.Vitrine
       Lexer
       Parser
-      Data.Row
-      Data.Row.Dictionaries
-      Data.Row.Internal
-      Data.Row.Records
-      Data.Row.Switch
-      Data.Row.Variants
       Paths_t1
   autogen-modules:
       Paths_t1
   hs-source-dirs:
       src
       gen/hs
-      vendor/row-types/src
   default-extensions:
       OverloadedLabels
       BlockArguments
@@ -69,34 +60,24 @@ executable t1
     , base >=4.7 && <5
     , bytestring
     , comonad
-    , constraints
     , containers
-    , dec
-    , deepseq
     , directory
     , file-embed
     , filepath
     , free
-    , generic-lens
-    , generic-optics
-    , hashable
     , http-conduit
     , mtl
-    , optics
     , optics-core
     , pretty-show
     , prettyprinter
     , prettyprinter-ansi-terminal
-    , profunctors
     , recursion-schemes
     , regex-tdfa
     , scientific
     , singletons
     , singletons-base
     , template-haskell
-    , terminal-size
     , text
     , th-abstraction
     , transformers
-    , unordered-containers
   default-language: GHC2024

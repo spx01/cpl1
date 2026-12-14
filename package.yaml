@@ -19,30 +19,19 @@ dependencies:
 - directory
 - filepath
 - regex-tdfa
-- terminal-size
 - prettyprinter
 - prettyprinter-ansi-terminal
 - text
-- constraints
-- deepseq
-- hashable
-- unordered-containers
-- generic-lens
-- profunctors
-- dec
 - singletons
 - singletons-base
 - file-embed
 - pretty-show
 - aeson
-- pretty-show
 - http-conduit
 - scientific
 - bytestring
 - th-abstraction
 - template-haskell
-- optics
-- generic-optics
 - optics-core
 
 ghc-options:
@@ -72,4 +61,3 @@ executables:
     source-dirs:
     - src
     - gen/hs
-    - vendor/row-types/src
