@@ -389,23 +389,14 @@ typeAlg :: HAlgM M (ScopedSyntax FF') (ScopedSyntax FF)
 typeAlg (a :<: n) = do
   ann' <- case sortOf n %== SExprS of
     SFalse -> case sortOf n %== SBindS of
-      SFalse -> pure $ FF ann
       STrue  -> FF ann <$ case n of
-        BindF v t' (Just i) ->
-          -- A binder with an initializer must be typechecked.
-          case checkNotSelf (varName v) of
-            -- Self-named bindings are checked and skipped in the scoping coalg.
-            Nothing -> pure ()
-
-            Just vn -> toTyAnyDefined' (tySym t') >>= \t ->
-              case () of
-                _ | Just net <- tyNonErr t ->
-                  notCon (typeOf i) t >>= \case
-                    Just x  -> badAt i (TInitIncompat x net vn)
-                    Nothing -> pure ()
-                _ -> pure ()
-        -- No initializer, trivial.
+        BindF v t (Just i) -> checkInitializer TBindInitTy v t i
         _ -> pure ()
+      SFalse -> case sortOf n %== SAttrS of
+        STrue  -> FF ann <$ case n of
+          AttrF a t (Just i) -> checkInitializer TAttrInitTy a t i
+          _ -> pure ()
+        SFalse -> pure $ FF ann
     STrue -> case n of
       IntLitF{}  -> pure . FF . TC $ intClass
       StrLitF{}  -> pure . FF . TC $ stringClass
@@ -507,3 +498,18 @@ typeAlg (a :<: n) = do
     convertRel = \case
       OpLe -> RelLe
       OpLt -> RelLt
+
+    checkInitializer
+      :: (Maybe CName -> Maybe CName -> VName -> TypePassError)
+      -> ScopedSyntax FF IdS -> ScopedSyntax FF TyS -> ScopedSyntax FF ExprS
+      -> M ()
+    checkInitializer mkErr v t' i = case checkNotSelf (varName v) of
+      -- Self-named bindings are checked and skipped in the scoping coalg.
+      Nothing -> pure ()
+      Just vn -> toTyAnyDefined' (tySym t') >>= \t ->
+        case () of
+          _ | Just net <- tyNonErr t ->
+            notCon (typeOf i) t >>= \case
+              Just x  -> badAt i (mkErr x net vn)
+              Nothing -> pure ()
+          _ -> pure ()

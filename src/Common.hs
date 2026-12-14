@@ -104,7 +104,8 @@ data TypePassError
   | TNewTyUndef CName
   | TWhileCondTy (Maybe CName)
   | TIfCondTy (Maybe CName)
-  | TInitIncompat (Maybe CName) (Maybe CName) VName
+  | TBindInitTy (Maybe CName) (Maybe CName) VName
+  | TAttrInitTy (Maybe CName) (Maybe CName) VName
 
 data Operator
   = AriAdd
