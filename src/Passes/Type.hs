@@ -358,6 +358,9 @@ typeOf (FF ty :<\ _) = ty
 varName :: ScopedSyntax FF IdS -> String
 varName (_ :< IdF s) = s
 
+tySym :: ScopedSyntax FF TyS -> TySym
+tySym (FF t :<\ _) = t
+
 loc :: ScopedSyntax FF s -> Loc
 loc ((l, _) :\< _) = l
 
@@ -438,8 +441,14 @@ typeAlg (a :<: n) = do
                 Nothing -> pure ()
             _ -> pure ()
 
-      NewF{}      -> pure . FF $ TErr
-      IsVoidF{}   -> pure . FF $ TErr
+      NewF t -> FF <$> case tySym t of
+        SelfType -> pure TSelf
+        (CTy (Name -> cn))  -> hasClass cn >>= \case
+          True  -> pure $ TC cn
+          False -> TErr <$ badAt t (TNewTyUndef cn)
+
+      IsVoidF{}   -> pure (FF boolTy)
+
       CaseF{}     -> pure . FF $ TErr
       Let1F{}     -> pure . FF $ TErr
       BlockF{}    -> pure . FF $ TErr

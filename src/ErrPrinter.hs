@@ -82,6 +82,7 @@ printTypePassErr (L l e) = errLoc l . ("Semantic error: " ++) . uw $
     TBadEq l r           -> ["Cannot compare", tyOrSelf l, "with", tyOrSelf r]
     TAssnSelf            -> ["Cannot assign to self"]
     TAssnIncompat t te v -> ["Type", tyOrSelf t, "of assigned expression is incompatible with declared type", tyOrSelf te, "of identifier", ns v]
+    TNewTyUndef t        -> ["new is used with undefined type", ns t]
   where
     tyOrSelf :: Maybe CName -> String
     tyOrSelf Nothing = "SELF_TYPE"

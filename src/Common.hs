@@ -101,6 +101,7 @@ data TypePassError
   | TAssnSelf
   | TAssnIncompat (Maybe CName) (Maybe CName) VName
   | TBadEq (Maybe CName) (Maybe CName)
+  | TNewTyUndef CName
 
 data Operator
   = AriAdd
