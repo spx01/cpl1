@@ -49,19 +49,21 @@ class HTraversable f where
   htraverse :: (Applicative m)
     => (forall s. r s -> m (r' s)) -> f r s -> m (f r' s)
 
+instance (HTraversable f) => HTraversable (AnnF f a) where
+  htraverse f (a :<: x) = (a :<:) <$> htraverse f x
+
 hmap :: (HTraversable f) => (r ~> r') -> f r ~> f r'
 hmap f = runIdentity . htraverse (Identity . f)
 
 hfoldr :: (HTraversable f) => (forall s. r s -> a -> a) -> a -> f r s -> a
 hfoldr f a0 = (`appEndo` a0) . getConst . htraverse (Const . Endo . f)
 
-hcata :: (HTraversable f)
-  => (forall s. a s -> f r s -> r s) -> Ann f a s -> r s
-hcata alg (a :< f) = alg a $ hmap (hcata alg) f
+hcata :: (HTraversable f) => (AnnF f a r ~> r) -> Ann f a ~> r
+hcata alg (a :< f) = alg (a :<: hmap (hcata alg) f)
 
 hcataM :: (HTraversable f, Monad m)
-  => (forall s. a s -> f r s -> m (r s)) -> Ann f a s -> m (r s)
-hcataM alg (a :< f) = htraverse (hcataM alg) f >>= alg a
+  => HKleisli m (AnnF f a r) r -> Ann f a s -> m (r s)
+hcataM alg (a :< f) = htraverse (hcataM alg) f >>= alg . (a :<:)
 
 hcata'M :: (HTraversable f, Monad m)
   => (forall s. u -> a s -> f r s -> m (r s)) -> AnnU u f a s -> m (r s)
@@ -91,14 +93,6 @@ showStripped = show . StripAnn
 phantomU :: Product (Const a) (Const b) i1 -> Product (Const a) (Const b) i2
 phantomU (Pair (Const a) (Const b)) = Pair (Const a) (Const b)
 
-reannM :: (HTraversable f, Monad m)
-  => (forall s. f (Ann f b) s -> a s -> m (b s))
-  -> Ann f a s -> m (Ann f b s)
-reannM f (a :< n) = do
-  n' <- htraverse (reannM f) n
-  b  <- f n' a
-  pure (b :< n')
-
 hana :: (HTraversable f)
   => (forall s. r s -> AnnF f a r s) -> r s -> Ann f a s
 hana coalg r = case coalg r of a :<: x -> a :< hmap (hana coalg) x
@@ -107,3 +101,12 @@ hanaM :: (HTraversable f, Monad m)
   => (forall s. r s -> m (AnnF f a r s)) -> r s -> m (Ann f a s)
 hanaM coalg r = coalg r >>=
   \case a :<: x -> (a :<) <$> htraverse (hanaM coalg) x
+
+hhyloM :: (HTraversable f, Monad m)
+  => (forall s. f r s -> m (r s))
+  -> (forall s. r' s -> m (f r' s))
+  -> r' s -> m (r s)
+hhyloM alg coalg x = do
+  fx  <- coalg x
+  fx' <- htraverse (hhyloM alg coalg) fx
+  alg fx'

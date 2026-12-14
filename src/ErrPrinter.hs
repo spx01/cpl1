@@ -77,3 +77,4 @@ printTypePassErr (L l e) = errLoc l . ("Semantic error: " ++) . uw $
     TBranchTyUndef v c -> ["Case variable", ns v, "has undefined type", ns c]
     TBranchIllegalName -> ["Case variable has illegal name self"]
     TBranchTyIllegal v -> ["Case variable", ns v, "has illegal type SELF_TYPE"]
+    TUndefId v         -> ["Undefined identifier", ns v]

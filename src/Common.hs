@@ -96,6 +96,7 @@ data TypePassError
   | TBranchTyUndef VName CName
   | TBranchIllegalName
   | TBranchTyIllegal VName
+  | TUndefId VName
 
 data TySym = SelfType | CTy String
   deriving (Eq, Ord)

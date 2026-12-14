@@ -2,7 +2,7 @@
 {- HLINT ignore "Evaluate" -}
 module Passes.Type where
 
-import Passes.Features hiding ( FF )
+import Passes.Features hiding ( FF, F )
 import Passes.Features qualified as Prev
 import SyntaxIx
 import Data.Functor.Product
@@ -23,11 +23,25 @@ import Passes.Classes ( Hier' )
 import Data.Functor.Foldable
 import Data.Tree
 import Data.Functor.Base
-import Control.Monad.Trans.Reader
+import Control.Monad.Trans.Reader ( ReaderT, runReaderT )
+import Data.Eq.Singletons
+import Data.Bool.Singletons
+import Data.List ( unfoldr )
+import Control.Monad.Reader.Class
 
 type FF' = Prev.FF
 
-pattern FF' :: F s -> Prev.FF s
+type F s =
+  If (s == TyS) TySym
+    (If (s == ClassS)
+      ClassEnv
+      (If (s == ExprS)
+        Ty
+        ()))
+
+newtype FF s = FF (F s)
+
+pattern FF' :: Prev.F s -> Prev.FF s
 pattern FF' x = Prev.FF x
 {-# COMPLETE FF' #-}
 
@@ -226,9 +240,9 @@ addParams ps e = do
 addBind :: Syntax CoreP FF' BindS -> Env -> M Env
 addBind (_ :< BindF (idLoc :\< IdF s) t _) e = do
   cu <- checkCUndef' ty
-  when (null ss) $ scopeErr (L idLoc TLetIllegalName)
+  when (null ss) $ emitErr (L idLoc TLetIllegalName)
   case cu of
-    Just undefCls -> scopeErr (L tyLoc $ TLetTyUndef (Name s) undefCls)
+    Just undefCls -> emitErr (L tyLoc $ TLetTyUndef (Name s) undefCls)
     Nothing       -> pure ()
   pure $ case ss of
     Just ns
@@ -243,12 +257,12 @@ addBind (_ :< BindF (idLoc :\< IdF s) t _) e = do
 addBranch :: Syntax CoreP FF' BranchS -> Env -> M Env
 addBranch (_ :< BranchF (idLoc :\< IdF s) t _) e = do
   cu <- checkCUndef' ty
-  when (null ss) $ scopeErr (L idLoc TBranchIllegalName)
+  when (null ss) $ emitErr (L idLoc TBranchIllegalName)
   case cu of
-    Just undefCls -> scopeErr (L tyLoc $ TBranchTyUndef (Name s) undefCls)
+    Just undefCls -> emitErr (L tyLoc $ TBranchTyUndef (Name s) undefCls)
     Nothing       -> pure ()
   case ty of
-    SelfType -> scopeErr (L tyLoc $ TBranchTyIllegal (Name s))
+    SelfType -> emitErr (L tyLoc $ TBranchTyIllegal (Name s))
     _ -> pure ()
   pure $ case ss of
     Just ns
@@ -278,17 +292,86 @@ runM :: Global -> M a -> ([Err], a)
 runM g m = let (a, w) = second (`appEndo` []) (runWriter (runReaderT m g))
   in (w, a)
 
-scopeErr :: Err -> M ()
-scopeErr e = tell (Endo (e :))
+emitErr :: Err -> M ()
+emitErr e = tell (Endo (e :))
 
 annotateScopes :: Map CName CName -> Hier' CoreP FF'
   -> ([Err], [Tree (ScopedSyntax FF' ClassS)])
-annotateScopes parents h = fl $ fmap (fl . fmap go . snd) h
+annotateScopes parents h = traverse (traverse go . snd) h
   where
-    fl :: (Foldable f, Functor f) => f ([a], b) -> ([a], f b)
-    fl = concatMap fst &&& fmap snd
-
     g  = seedGlobal parents h
     go x = runM g $ hanaM scopeCoalg $ Pair (Const emptyEnv) x
 
--- typeAlg :: HAlg (ScopedSyntax FF') (Syntax FF')
+typecheck :: Map CName CName -> Hier' CoreP FF'
+  -> ([Err], [Tree (ScopedSyntax FF ClassS)])
+typecheck parents h = traverse (traverse go . snd) h
+  where
+    g  = seedGlobal parents h
+    go x = runM g . hhyloM typeAlg scopeCoalg $ Pair (Const emptyEnv) x
+
+ancestors :: (MonadReader Global m) => CName -> m [CName]
+ancestors c0 = reader \g ->
+  unfoldr (fmap \c -> (c, g ^. #parents % at c)) (Just c0)
+
+conforms :: _ => CName -> Ty -> Ty -> m Bool
+conforms self = \cases
+  TErr   _      -> pure True;
+  _      TErr   -> pure True
+  TSelf  TSelf  -> pure True
+  (TC _) TSelf  -> pure False
+  TSelf  (TC b) -> self `sub` b
+  (TC a) (TC b) -> a `sub` b
+  where
+    a `sub` b = (b `elem`) <$> ancestors a
+
+lub :: _ => CName -> Ty -> Ty -> m Ty
+lub self = \cases
+  TErr _        -> pure TErr
+  _      TErr   -> pure TErr
+  TSelf  TSelf  -> pure TSelf
+  (TC a) TSelf  -> join a self
+  TSelf  (TC b) -> join b self
+  (TC a) (TC b) -> join a b
+  where
+    join a b = do
+      ancA <- ancestors a
+      ancB <- ancestors b
+      pure $ TC . fromMaybe objClass $ find (`elem` ancA) ancB
+
+intClass, stringClass, boolClass :: CName
+intClass    = Name "Int"
+stringClass = Name "String"
+boolClass   = Name "Bool"
+
+typeAlg :: HAlgM M (ScopedSyntax FF') (ScopedSyntax FF)
+typeAlg (a :<: n) = do
+  ann' <- case sortOf n %== SExprS of
+    SFalse -> pure $ FF ann
+    STrue  -> case n of
+      IntLitF{}         -> pure . FF . TC $ intClass
+      StrLitF{}         -> pure . FF . TC $ stringClass
+      BoolLitF{}        -> pure . FF . TC $ boolClass
+      VarF ((iloc, _) :\< IdF s) -> do
+        let ss = checkNotSelf s
+        FF <$> case ss of
+          Nothing -> pure TSelf
+          Just vn -> case env ^. #vars % at vn of
+            Nothing -> emitErr (L iloc $ TUndefId vn) >> pure TErr
+            Just t  -> pure t
+      NewF{}      -> pure . FF $ TErr
+      IsVoidF{}   -> pure . FF $ TErr
+      NotF{}      -> pure . FF $ TErr
+      NegF{}      -> pure . FF $ TErr
+      Arith2F{}   -> pure . FF $ TErr
+      CmpF{}      -> pure . FF $ TErr
+      EqF{}       -> pure . FF $ TErr
+      CaseF{}     -> pure . FF $ TErr
+      Let1F{}     -> pure . FF $ TErr
+      BlockF{}    -> pure . FF $ TErr
+      IfF{}       -> pure . FF $ TErr
+      WhileF{}    -> pure . FF $ TErr
+      AssignF{}   -> pure . FF $ TErr
+      DispatchF{} -> pure . FF $ TErr
+  pure ((u, ann') :<< n)
+  where
+    Pair (Const u@(_, env)) (FF' ann) = a

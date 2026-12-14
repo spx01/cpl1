@@ -120,6 +120,7 @@ type family Inv a where
   Inv Void = ()
 
 type Syntax p a = AnnU Loc (SyntaxF p) a
+type Syntax' p a = Ann (SyntaxF p) a
 
 sortOf :: SyntaxF p r s -> SSort s
 sortOf = \case

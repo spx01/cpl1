@@ -90,7 +90,7 @@ part2 = do
             ([], h) -> ([], h)
             (es, h) -> (printFeaturePassErr <$> es, h)
         (typeErrs, _) =
-          case Pass.annotateScopes (Pass.gsParents gs) featH of
+          case Pass.typecheck (Pass.gsParents gs) featH of
             (es, h) -> (printTypePassErr <$> es, h)
 
         allErrs = featErrs ++ typeErrs
