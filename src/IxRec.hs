@@ -32,7 +32,7 @@ type AnnU u f a = Ann f (Product (Const u) a)
 
 {-# COMPLETE (:<<) #-}
 pattern (:<<) :: (u, a s) -> f (Ann f (Product (Const u) a)) s -> AnnU u f a s
-pattern p :<< f <- (\(~(Pair (Const u) a :< f)) -> ((u, a), f) -> (p, f))
+pattern p :<< f <- (\(~(Pair (Const u) a) :< f) -> ((u, a), f) -> (p, f))
   where
     (u, a) :<< f = Pair (Const u) a :< f
 

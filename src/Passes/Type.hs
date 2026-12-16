@@ -313,9 +313,9 @@ ancestors :: (ReadGlobal m) => CName -> m [CName]
 ancestors c0 = reader \g ->
   unfoldr (fmap \c -> (c, g ^. #parents % at c)) (Just c0)
 
-conforms :: _ => CName -> Ty -> Ty -> m Bool
+conforms :: (ReadGlobal m) => CName -> Ty -> Ty -> m Bool
 conforms self = \cases
-  TErr   _      -> pure True;
+  TErr   _      -> pure True
   _      TErr   -> pure True
   TSelf  TSelf  -> pure True
   (TC _) TSelf  -> pure False
@@ -336,7 +336,7 @@ notConforms self a b = conforms self a b <&> \ok ->
 
 lub :: (ReadGlobal m) => CName -> Ty -> Ty -> m Ty
 lub self = \cases
-  TErr _        -> pure TErr
+  TErr   _      -> pure TErr
   _      TErr   -> pure TErr
   TSelf  TSelf  -> pure TSelf
   (TC a) TSelf  -> join a self
